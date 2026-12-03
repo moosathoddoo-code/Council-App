@@ -1,0 +1,291 @@
+export type RoleId =
+  | 'administrator'
+  | 'council_executive'
+  | 'assistant_council_executive'
+  | 'admin_officer'
+  | 'financial_officer'
+  | 'procurement_officer';
+
+export type ModuleKey =
+  | 'dashboard'
+  | 'inventory'
+  | 'stockIn'
+  | 'stockOut'
+  | 'requests'
+  | 'suppliers'
+  | 'stockCount'
+  | 'reports'
+  | 'administration';
+
+export interface RolePermissions {
+  dashboard: {
+    view: boolean;
+    export: boolean;
+  };
+  inventory: {
+    view: boolean;
+    viewCosts: boolean;
+    create: boolean;
+    edit: boolean;
+    archive: boolean;
+    export: boolean;
+  };
+  stockIn: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    archive: boolean;
+    export: boolean;
+  };
+  stockOut: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    archive: boolean;
+    export: boolean;
+  };
+  requests: {
+    view: boolean;
+    viewAll: boolean;
+    create: boolean;
+    edit: boolean;
+    approve: boolean;
+    approveHighValue: boolean;
+    export: boolean;
+  };
+  suppliers: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    archive: boolean;
+    export: boolean;
+  };
+  stockCount: {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    approve: boolean;
+    export: boolean;
+  };
+  reports: {
+    view: boolean;
+    viewFinancial: boolean;
+    export: boolean;
+  };
+  administration: {
+    view: boolean;
+    manageUsers: boolean;
+    manageRoles: boolean;
+    manageSettings: boolean;
+    viewAuditLogs: boolean;
+  };
+}
+
+export interface RoleDefinition {
+  id: RoleId;
+  name: string;
+  description: string;
+  isSystem: boolean;
+  orgId: string;
+  permissions: RolePermissions;
+  updatedAt?: unknown;
+}
+
+export interface AppPublicConfig {
+  initialized: boolean;
+  councilName: string;
+  councilSubtitle?: string;
+  logoDataUrl?: string;
+  currencySymbol: string;
+  currencyPosition?: 'before' | 'after';
+  highValueThreshold: number;
+  lowStockAlertDays: number;
+  updatedAt?: unknown;
+}
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  fullName: string;
+  role: RoleId;
+  departmentId: string;
+  departmentName: string;
+  status: 'active' | 'inactive';
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  lastLoginAt?: unknown;
+}
+
+export interface UserDirectoryEntry {
+  uid: string;
+  fullName: string;
+  role: RoleId;
+  departmentId: string;
+  departmentName: string;
+  status: 'active' | 'inactive';
+  isSample: boolean;
+  orgId: string;
+  updatedAt?: unknown;
+}
+
+export interface MasterLookup {
+  id: string;
+  name: string;
+  code?: string;
+  description?: string;
+  isActive: boolean;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface InventoryItem {
+  id: string;
+  itemCode: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  description?: string;
+  unitId: string;
+  unitName: string;
+  currentQty: number;
+  reorderLevel: number;
+  locationId: string;
+  locationName: string;
+  supplierName?: string;
+  poNumber?: string;
+  poFileName?: string;
+  poFileDataUrl?: string;
+  trackExpiry: boolean;
+  expiryDate?: string;
+  photoUrl?: string;
+  isArchived: boolean;
+  isSample: boolean;
+  orgId: string;
+  createdByUid: string;
+  updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ItemCost {
+  itemId: string;
+  unitCost: number;
+  isSample: boolean;
+  orgId: string;
+  updatedByUid: string;
+  updatedAt?: unknown;
+}
+
+export interface ItemWithCost extends InventoryItem {
+  unitCost?: number;
+}
+
+export type StockMovementType = 'initial' | 'stock_in' | 'stock_out' | 'adjustment';
+
+export interface StockMovement {
+  id: string;
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  movementType: StockMovementType;
+  quantityChange: number;
+  previousQty: number;
+  newQty: number;
+  unitName: string;
+  departmentName?: string;
+  supplierName?: string;
+  recipientName?: string;
+  referenceNo?: string;
+  reason: string;
+  notes?: string;
+  performedByUid: string;
+  performedByName: string;
+  effectiveDate?: string;
+  poStatus?: 'uploaded' | 'pending';
+  poNumber?: string;
+  poFileName?: string;
+  poFileDataUrl?: string;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+}
+
+export type StockRequestStatus =
+  | 'submitted'
+  | 'section_approved'
+  | 'secretary_approved'
+  | 'president_approved'
+  | 'rejected'
+  | 'issued'
+  | 'completed';
+
+export interface StockRequest {
+  id: string;
+  requestNo: string;
+  departmentId: string;
+  departmentName: string;
+  requestedByUid: string;
+  requestedByName: string;
+  createdByUid?: string;
+  status: StockRequestStatus;
+  totalEstimatedValue: number;
+  itemCount: number;
+  itemsSummary?: string;
+  notes?: string;
+  formStatus?: 'uploaded' | 'pending';
+  formFileName?: string;
+  formFileDataUrl?: string;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AuditLog {
+  id: string;
+  action: string;
+  module: string;
+  targetId?: string;
+  targetLabel?: string;
+  details: string;
+  actorUid: string;
+  actorName: string;
+  actorRole: RoleId;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientUid?: string;
+  title: string;
+  message: string;
+  type: 'info' | 'warning' | 'success' | 'alert';
+  linkModule?: string;
+  targetId?: string;
+  isRead: boolean;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+}
+
+export type AppRoute =
+  | 'dashboard'
+  | 'inventory'
+  | 'inventory-detail'
+  | 'stock-in'
+  | 'stock-out'
+  | 'requests'
+  | 'suppliers'
+  | 'stock-count'
+  | 'reports'
+  | 'admin-users'
+  | 'admin-roles'
+  | 'admin-settings'
+  | 'admin-audit'
+  | 'help';

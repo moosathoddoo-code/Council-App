@@ -1,0 +1,8 @@
+{
+  "name": "CivicStore Council Inventory",
+  "description": "Official Stock & Inventory Management System for local council offices with role-based access control, stock tracking, barcode labeling, and audit logging.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

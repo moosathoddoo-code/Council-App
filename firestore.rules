@@ -1,0 +1,700 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedEmailAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'moosa.thoddoo@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && userDocExists() && getUserData().status == 'active';
+    }
+
+    function isAdmin() {
+      return isBootstrappedEmailAdmin()
+        || (isActiveUser() && getUserData().role == 'administrator');
+    }
+
+    function isBootstrappingAdmin() {
+      return isSignedIn()
+        && !exists(/databases/$(database)/documents/system/bootstrap)
+        && getAfter(/databases/$(database)/documents/system/bootstrap).data.adminUid == request.auth.uid;
+    }
+
+    function mapLegacyRole(r) {
+      return r == 'president' ? 'council_executive'
+        : r == 'secretary' ? 'assistant_council_executive'
+        : r == 'finance_officer' ? 'financial_officer'
+        : r == 'store_keeper' ? 'procurement_officer'
+        : (r == 'department_head' || r == 'staff_member') ? 'admin_officer'
+        : r;
+    }
+
+    function hasRolePerm(moduleName, permKey) {
+      return isActiveUser()
+        && exists(/databases/$(database)/documents/roles/$(mapLegacyRole(getUserData().role)))
+        && get(/databases/$(database)/documents/roles/$(mapLegacyRole(getUserData().role))).data.permissions[moduleName][permKey] == true;
+    }
+
+    function isValidRoleName(r) {
+      return r in [
+        'administrator',
+        'council_executive',
+        'assistant_council_executive',
+        'admin_officer',
+        'financial_officer',
+        'procurement_officer',
+        'president',
+        'secretary',
+        'finance_officer',
+        'store_keeper',
+        'department_head',
+        'staff_member'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidAppPublicConfig(data) {
+      return data.keys().hasAll([
+          'initialized', 'councilName', 'currencySymbol',
+          'highValueThreshold', 'lowStockAlertDays', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'initialized', 'councilName', 'councilSubtitle', 'logoDataUrl',
+          'currencySymbol', 'currencyPosition', 'highValueThreshold', 'lowStockAlertDays', 'updatedAt'
+        ])
+        && data.initialized is bool
+        && data.councilName is string && data.councilName.size() >= 2 && data.councilName.size() <= 120
+        && (!('councilSubtitle' in data) || (data.councilSubtitle is string && data.councilSubtitle.size() <= 160))
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 200000))
+        && data.currencySymbol is string && data.currencySymbol.size() >= 1 && data.currencySymbol.size() <= 8
+        && (!('currencyPosition' in data) || data.currencyPosition in ['before', 'after'])
+        && data.highValueThreshold is number && data.highValueThreshold >= 0
+        && data.lowStockAlertDays is number && data.lowStockAlertDays >= 1 && data.lowStockAlertDays <= 365
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSystemBootstrap(data) {
+      return data.keys().hasAll(['initialized', 'adminUid', 'createdAt'])
+        && data.keys().hasOnly(['initialized', 'adminUid', 'createdAt'])
+        && data.initialized == true
+        && isValidId(data.adminUid)
+        && data.adminUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidRoleDefinition(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'isSystem', 'orgId', 'permissions', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'isSystem', 'orgId', 'permissions', 'updatedAt'])
+        && isValidRoleName(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.isSystem is bool
+        && data.orgId == 'council'
+        && data.permissions is map
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'fullName', 'role', 'departmentId', 'departmentName',
+          'status', 'isSample', 'orgId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'fullName', 'role', 'departmentId', 'departmentName',
+          'status', 'isSample', 'orgId', 'createdAt', 'updatedAt', 'lastLoginAt'
+        ])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && isValidRoleName(data.role)
+        && data.departmentId is string && data.departmentId.size() <= 64
+        && data.departmentName is string && data.departmentName.size() <= 100
+        && data.status in ['active', 'inactive']
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserDirectory(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'role', 'departmentId', 'departmentName',
+          'status', 'isSample', 'orgId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'role', 'departmentId', 'departmentName',
+          'status', 'isSample', 'orgId', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && isValidRoleName(data.role)
+        && data.departmentId is string && data.departmentId.size() <= 64
+        && data.departmentName is string && data.departmentName.size() <= 100
+        && data.status in ['active', 'inactive']
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMasterLookup(data) {
+      return data.keys().hasAll(['id', 'name', 'isActive', 'isSample', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'description', 'isActive', 'isSample', 'orgId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('code' in data) || (data.code is string && data.code.size() <= 32))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 240))
+        && data.isActive is bool
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.keys().hasAll([
+          'id', 'itemCode', 'name', 'categoryId', 'categoryName',
+          'unitId', 'unitName', 'currentQty', 'reorderLevel',
+          'locationId', 'locationName', 'trackExpiry', 'isArchived',
+          'isSample', 'orgId', 'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'itemCode', 'name', 'categoryId', 'categoryName', 'description',
+          'unitId', 'unitName', 'currentQty', 'reorderLevel',
+          'locationId', 'locationName', 'supplierName', 'poNumber', 'poFileName', 'poFileDataUrl',
+          'trackExpiry', 'expiryDate', 'photoUrl', 'isArchived', 'isSample', 'orgId',
+          'createdByUid', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.itemCode is string && data.itemCode.size() >= 2 && data.itemCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 64
+        && data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 40
+        && data.currentQty is number && data.currentQty >= 0
+        && data.reorderLevel is number && data.reorderLevel >= 0
+        && data.locationId is string && data.locationId.size() >= 1 && data.locationId.size() <= 64
+        && data.locationName is string && data.locationName.size() >= 1 && data.locationName.size() <= 100
+        && (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 120))
+        && (!('poNumber' in data) || (data.poNumber is string && data.poNumber.size() <= 64))
+        && (!('poFileName' in data) || (data.poFileName is string && data.poFileName.size() <= 140))
+        && (!('poFileDataUrl' in data) || (data.poFileDataUrl is string && data.poFileDataUrl.size() <= 350000))
+        && data.trackExpiry is bool
+        && (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32))
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 250000))
+        && data.isArchived is bool
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && isValidId(data.createdByUid)
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidItemCost(data) {
+      return data.keys().hasAll(['itemId', 'unitCost', 'isSample', 'orgId', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['itemId', 'unitCost', 'isSample', 'orgId', 'updatedByUid', 'updatedAt'])
+        && isValidId(data.itemId)
+        && data.unitCost is number && data.unitCost >= 0
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'id', 'itemId', 'itemCode', 'itemName', 'movementType',
+          'quantityChange', 'previousQty', 'newQty', 'unitName', 'reason',
+          'performedByUid', 'performedByName', 'isSample', 'orgId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'itemId', 'itemCode', 'itemName', 'movementType',
+          'quantityChange', 'previousQty', 'newQty', 'unitName',
+          'departmentName', 'supplierName', 'recipientName', 'referenceNo', 'reason', 'notes',
+          'performedByUid', 'performedByName', 'effectiveDate',
+          'poStatus', 'poNumber', 'poFileName', 'poFileDataUrl',
+          'isSample', 'orgId', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.itemId)
+        && data.itemCode is string && data.itemCode.size() >= 1 && data.itemCode.size() <= 40
+        && data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140
+        && data.movementType in ['initial', 'stock_in', 'stock_out', 'adjustment']
+        && data.quantityChange is number
+        && data.previousQty is number && data.previousQty >= 0
+        && data.newQty is number && data.newQty >= 0
+        && data.unitName is string && data.unitName.size() >= 1 && data.unitName.size() <= 40
+        && (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 100))
+        && (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 120))
+        && (!('recipientName' in data) || (data.recipientName is string && data.recipientName.size() <= 100))
+        && (!('referenceNo' in data) || (data.referenceNo is string && data.referenceNo.size() <= 64))
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 200
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && isValidId(data.performedByUid)
+        && data.performedByName is string && data.performedByName.size() >= 1 && data.performedByName.size() <= 100
+        && (!('effectiveDate' in data) || (data.effectiveDate is string && data.effectiveDate.size() <= 32))
+        && (!('poStatus' in data) || data.poStatus in ['uploaded', 'pending'])
+        && (!('poNumber' in data) || (data.poNumber is string && data.poNumber.size() <= 64))
+        && (!('poFileName' in data) || (data.poFileName is string && data.poFileName.size() <= 140))
+        && (!('poFileDataUrl' in data) || (data.poFileDataUrl is string && data.poFileDataUrl.size() <= 350000))
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockRequest(data) {
+      return data.keys().hasAll([
+          'id', 'requestNo', 'departmentId', 'departmentName',
+          'requestedByUid', 'requestedByName', 'status',
+          'totalEstimatedValue', 'itemCount', 'isSample', 'orgId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestNo', 'departmentId', 'departmentName',
+          'requestedByUid', 'requestedByName', 'createdByUid', 'status',
+          'totalEstimatedValue', 'itemCount', 'itemsSummary', 'notes',
+          'formStatus', 'formFileName', 'formFileDataUrl',
+          'isSample', 'orgId', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.requestNo is string && data.requestNo.size() >= 2 && data.requestNo.size() <= 40
+        && data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 64
+        && data.departmentName is string && data.departmentName.size() >= 1 && data.departmentName.size() <= 100
+        && isValidId(data.requestedByUid)
+        && data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100
+        && (!('createdByUid' in data) || isValidId(data.createdByUid))
+        && data.status in ['submitted', 'section_approved', 'secretary_approved', 'president_approved', 'rejected', 'issued', 'completed']
+        && data.totalEstimatedValue is number && data.totalEstimatedValue >= 0
+        && data.itemCount is number && data.itemCount >= 1
+        && (!('itemsSummary' in data) || (data.itemsSummary is string && data.itemsSummary.size() <= 500))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 400))
+        && (!('formStatus' in data) || data.formStatus in ['uploaded', 'pending'])
+        && (!('formFileName' in data) || (data.formFileName is string && data.formFileName.size() <= 140))
+        && (!('formFileDataUrl' in data) || (data.formFileDataUrl is string && data.formFileDataUrl.size() <= 350000))
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'action', 'module', 'details',
+          'actorUid', 'actorName', 'actorRole', 'isSample', 'orgId', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'action', 'module', 'targetId', 'targetLabel', 'details',
+          'actorUid', 'actorName', 'actorRole', 'isSample', 'orgId', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.module is string && data.module.size() >= 2 && data.module.size() <= 40
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 80))
+        && (!('targetLabel' in data) || (data.targetLabel is string && data.targetLabel.size() <= 160))
+        && data.details is string && data.details.size() >= 2 && data.details.size() <= 500
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && isValidRoleName(data.actorRole)
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt == request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'title', 'message', 'type', 'isRead', 'isSample', 'orgId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'title', 'message', 'type', 'linkModule', 'targetId', 'isRead', 'isSample', 'orgId', 'createdAt'])
+        && isValidId(data.id)
+        && (!('recipientUid' in data) || (data.recipientUid is string && data.recipientUid.size() <= 128))
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 320
+        && data.type in ['info', 'warning', 'success', 'alert']
+        && (!('linkModule' in data) || (data.linkModule is string && data.linkModule.size() <= 40))
+        && (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 80))
+        && data.isRead is bool
+        && data.isSample is bool
+        && data.orgId == 'council'
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Public non-PII council branding & setup state
+    match /appConfig/{docId} {
+      allow get: if docId == 'public';
+      allow list: if false;
+      allow create: if docId == 'public'
+        && isSignedIn()
+        && isValidAppPublicConfig(incoming())
+        && (isBootstrappingAdmin() || isAdmin());
+      allow update: if docId == 'public'
+        && isValidAppPublicConfig(incoming())
+        && (isAdmin() || (isBootstrappingAdmin() && existing().initialized == false));
+      allow delete: if false;
+    }
+
+    // One-time bootstrap lock
+    match /system/{docId} {
+      allow get: if docId == 'bootstrap' && isAdmin();
+      allow list: if false;
+      allow create: if docId == 'bootstrap'
+        && isSignedIn()
+        && !exists(/databases/$(database)/documents/system/bootstrap)
+        && isValidSystemBootstrap(incoming());
+      allow update, delete: if false;
+    }
+
+    // Database-stored roles & permissions matrix
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(roleId)
+        && isValidRoleDefinition(incoming())
+        && incoming().id == roleId
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(roleId)
+        && isAdmin()
+        && isValidRoleDefinition(incoming())
+        && incoming().id == existing().id
+        && incoming().isSystem == existing().isSystem
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'permissions', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Private user profiles (PII isolated to owner or Admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || (isBootstrappingAdmin() && incoming().uid == request.auth.uid && incoming().role == 'administrator')
+        );
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'fullName', 'role', 'departmentId', 'departmentName', 'status', 'updatedAt', 'lastLoginAt'
+          ]))
+          || (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Non-PII internal staff directory
+    match /userDirectory/{userId} {
+      allow get: if isValidId(userId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(userId)
+        && isValidUserDirectory(incoming())
+        && incoming().uid == userId
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(userId)
+        && isAdmin()
+        && isValidUserDirectory(incoming())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'role', 'departmentId', 'departmentName', 'status', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Master lookups (categories, units, departments, locations)
+    match /categories/{docId} {
+      allow get: if isValidId(docId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(docId)
+        && isValidMasterLookup(incoming())
+        && incoming().id == docId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidMasterLookup(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /units/{docId} {
+      allow get: if isValidId(docId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(docId)
+        && isValidMasterLookup(incoming())
+        && incoming().id == docId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidMasterLookup(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /departments/{docId} {
+      allow get: if isValidId(docId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(docId)
+        && isValidMasterLookup(incoming())
+        && incoming().id == docId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidMasterLookup(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /locations/{docId} {
+      allow get: if isValidId(docId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(docId)
+        && isValidMasterLookup(incoming())
+        && incoming().id == docId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isBootstrappingAdmin());
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidMasterLookup(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Inventory Items (unitCost isolated in itemCosts)
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && isActiveUser() && (isAdmin() || hasRolePerm('inventory', 'view'));
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().id == itemId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          incoming().isSample == true
+          || incoming().id.matches('^imp_.*')
+          || (
+            ('poFileDataUrl' in incoming()) && incoming().poFileDataUrl.size() > 0
+            && ('poFileName' in incoming()) && incoming().poFileName.size() > 0
+          )
+        )
+        && (isAdmin() || hasRolePerm('inventory', 'create'));
+      allow update: if isValidId(itemId)
+        && isValidInventoryItem(incoming())
+        && incoming().id == existing().id
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && (!('poFileDataUrl' in existing()) || (('poFileDataUrl' in incoming()) && incoming().poFileDataUrl.size() > 0))
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'itemCode', 'name', 'categoryId', 'categoryName', 'description',
+            'unitId', 'unitName', 'currentQty', 'reorderLevel',
+            'locationId', 'locationName', 'supplierName', 'poNumber', 'poFileName', 'poFileDataUrl',
+            'trackExpiry', 'expiryDate', 'photoUrl', 'isArchived', 'updatedByUid', 'updatedAt'
+          ]))
+          || (hasRolePerm('inventory', 'edit') && incoming().isArchived == existing().isArchived
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'itemCode', 'name', 'categoryId', 'categoryName', 'description',
+              'unitId', 'unitName', 'currentQty', 'reorderLevel',
+              'locationId', 'locationName', 'supplierName', 'poNumber', 'poFileName', 'poFileDataUrl',
+              'trackExpiry', 'expiryDate', 'photoUrl', 'updatedByUid', 'updatedAt'
+            ]))
+          || (hasRolePerm('inventory', 'archive')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['isArchived', 'updatedByUid', 'updatedAt']))
+          || ((hasRolePerm('stockIn', 'create') || hasRolePerm('stockOut', 'create'))
+            && incoming().isArchived == existing().isArchived
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentQty', 'expiryDate', 'supplierName', 'updatedByUid', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Confidential Item Unit Costs (strictly guarded by viewCosts)
+    match /itemCosts/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || hasRolePerm('inventory', 'viewCosts'));
+      allow list: if false;
+      allow create: if isValidId(itemId)
+        && isValidItemCost(incoming())
+        && incoming().itemId == itemId
+        && (isAdmin() || hasRolePerm('inventory', 'create') || hasRolePerm('inventory', 'edit') || hasRolePerm('stockIn', 'create'));
+      allow update: if isValidId(itemId)
+        && isValidItemCost(incoming())
+        && incoming().itemId == existing().itemId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['unitCost', 'updatedByUid', 'updatedAt'])
+        && (isAdmin() || hasRolePerm('inventory', 'edit') || hasRolePerm('stockIn', 'create'));
+      allow delete: if false;
+    }
+
+    // Stock Movements (ledger fields immutable; pending Stock In POs can be attached later)
+    match /stockMovements/{movementId} {
+      allow get: if isValidId(movementId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(movementId)
+        && isValidStockMovement(incoming())
+        && incoming().id == movementId
+        && incoming().performedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (isAdmin() || hasRolePerm('inventory', 'create') || hasRolePerm('inventory', 'edit')
+          || hasRolePerm('stockIn', 'create') || hasRolePerm('stockOut', 'create') || hasRolePerm('stockCount', 'create'));
+      allow update: if isValidId(movementId)
+        && isValidStockMovement(incoming())
+        && existing().movementType == 'stock_in'
+        && (!('poStatus' in existing()) || existing().poStatus == 'pending')
+        && incoming().id == existing().id
+        && incoming().itemId == existing().itemId
+        && incoming().movementType == existing().movementType
+        && incoming().quantityChange == existing().quantityChange
+        && incoming().previousQty == existing().previousQty
+        && incoming().newQty == existing().newQty
+        && incoming().performedByUid == existing().performedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().poStatus == 'uploaded'
+        && ('poFileDataUrl' in incoming())
+        && incoming().poFileDataUrl.size() > 0
+        && incoming().diff(existing()).affectedKeys().hasOnly(['poStatus', 'poNumber', 'poFileName', 'poFileDataUrl'])
+        && (isAdmin() || hasRolePerm('stockIn', 'create') || hasRolePerm('stockIn', 'edit'));
+      allow delete: if false;
+    }
+
+    // Departmental Stock Requests
+    match /stockRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && isActiveUser()
+        && (
+          isAdmin()
+          || hasRolePerm('requests', 'viewAll')
+          || hasRolePerm('requests', 'approve')
+          || existing().requestedByUid == request.auth.uid
+          || (('createdByUid' in existing()) && existing().createdByUid == request.auth.uid)
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.orgId == 'council'
+          || resource.data.requestedByUid == request.auth.uid
+          || resource.data.createdByUid == request.auth.uid
+        );
+      allow create: if isValidId(requestId)
+        && isValidStockRequest(incoming())
+        && incoming().id == requestId
+        && incoming().createdAt == request.time
+        && (!('createdByUid' in incoming()) || incoming().createdByUid == request.auth.uid)
+        && (
+          isAdmin()
+          || (
+            hasRolePerm('requests', 'create')
+            && (
+              incoming().requestedByUid == request.auth.uid
+              || exists(/databases/$(database)/documents/userDirectory/$(incoming().requestedByUid))
+            )
+          )
+        );
+      allow update: if isValidId(requestId)
+        && isValidStockRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().requestedByUid == existing().requestedByUid
+        && (!('createdByUid' in existing()) || incoming().createdByUid == existing().createdByUid)
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'completed'
+        && existing().status != 'rejected'
+        && (
+          isAdmin()
+          || (hasRolePerm('requests', 'approve') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+          || (hasRolePerm('requests', 'edit') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'formStatus', 'formFileName', 'formFileDataUrl', 'updatedAt']))
+          || ((existing().requestedByUid == request.auth.uid || (('createdByUid' in existing()) && existing().createdByUid == request.auth.uid))
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['formStatus', 'formFileName', 'formFileDataUrl', 'notes', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Append-Only Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || hasRolePerm('administration', 'viewAuditLogs'));
+      allow list: if isSignedIn()
+        && (
+          ((isAdmin() || hasRolePerm('administration', 'viewAuditLogs')) && resource.data.orgId == 'council')
+          || resource.data.actorUid == request.auth.uid
+        );
+      allow create: if isValidId(logId)
+        && isSignedIn()
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && (isAdmin() || isActiveUser() || isBootstrappingAdmin());
+      allow update, delete: if false;
+    }
+
+    // In-App Notifications
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && isActiveUser();
+      allow list: if isSignedIn() && resource.data.orgId == 'council';
+      allow create: if isValidId(notifId)
+        && isValidNotification(incoming())
+        && incoming().id == notifId
+        && incoming().createdAt == request.time
+        && (isAdmin() || isActiveUser() || isBootstrappingAdmin());
+      allow update: if isValidId(notifId)
+        && isActiveUser()
+        && isValidNotification(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if false;
+    }
+  }
+}

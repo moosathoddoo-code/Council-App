@@ -1,0 +1,309 @@
+{
+  "entities": {
+    "AppPublicConfig": {
+      "title": "AppPublicConfig",
+      "description": "Non-PII public council branding and initialization status displayed on the login page.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "councilName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "councilSubtitle": { "type": "string", "maxLength": 160 },
+        "logoDataUrl": { "type": "string", "maxLength": 200000 },
+        "currencySymbol": { "type": "string", "minLength": 1, "maxLength": 8 },
+        "currencyPosition": { "type": "string", "enum": ["before", "after"] },
+        "highValueThreshold": { "type": "number" },
+        "lowStockAlertDays": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "councilName", "currencySymbol", "highValueThreshold", "lowStockAlertDays", "updatedAt"]
+    },
+    "SystemBootstrap": {
+      "title": "SystemBootstrap",
+      "description": "Immutable first-run initialization lock linking the initial administrator UID.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "adminUid", "createdAt"]
+    },
+    "RoleDefinition": {
+      "title": "RoleDefinition",
+      "description": "Database-stored role permissions matrix governing view, create, edit, archive, approve, and export capabilities.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z_]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "isSystem": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "permissions": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "isSystem", "orgId", "permissions", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII (email) restricted to owner and administrator.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["administrator", "council_executive", "assistant_council_executive", "admin_officer", "financial_officer", "procurement_officer"] },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "departmentId", "departmentName", "status", "isSample", "orgId", "createdAt", "updatedAt"]
+    },
+    "UserDirectoryEntry": {
+      "title": "UserDirectoryEntry",
+      "description": "Non-PII staff directory entry for displaying names, roles, and departments in workflows.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["administrator", "council_executive", "assistant_council_executive", "admin_officer", "financial_officer", "procurement_officer"] },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "role", "departmentId", "departmentName", "status", "isSample", "orgId", "updatedAt"]
+    },
+    "MasterLookup": {
+      "title": "MasterLookup",
+      "description": "Shared organizational lookup record (category, unit, department, or storage location).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "isActive", "isSample", "orgId", "createdAt", "updatedAt"]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Core stock item record excluding confidential unit cost.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 600 },
+        "unitId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "unitName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "currentQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "locationId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "poNumber": { "type": "string", "maxLength": 64 },
+        "poFileName": { "type": "string", "maxLength": 140 },
+        "poFileDataUrl": { "type": "string", "maxLength": 350000 },
+        "trackExpiry": { "type": "boolean" },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "photoUrl": { "type": "string", "maxLength": 250000 },
+        "isArchived": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "itemCode", "name", "categoryId", "categoryName", "unitId", "unitName", "currentQty", "reorderLevel", "locationId", "locationName", "trackExpiry", "isArchived", "isSample", "orgId", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "ItemCost": {
+      "title": "ItemCost",
+      "description": "Confidential unit cost record restricted to roles permitted to view financial costs.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unitCost": { "type": "number" },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "unitCost", "isSample", "orgId", "updatedByUid", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable ledger entry recording every change in item stock quantity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "movementType": { "type": "string", "enum": ["initial", "stock_in", "stock_out", "adjustment"] },
+        "quantityChange": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "unitName": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "departmentName": { "type": "string", "maxLength": 100 },
+        "supplierName": { "type": "string", "maxLength": 120 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "referenceNo": { "type": "string", "maxLength": 64 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "performedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "performedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "effectiveDate": { "type": "string", "maxLength": 32 },
+        "poStatus": { "type": "string", "enum": ["uploaded", "pending"] },
+        "poNumber": { "type": "string", "maxLength": 64 },
+        "poFileName": { "type": "string", "maxLength": 140 },
+        "poFileDataUrl": { "type": "string", "maxLength": 350000 },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "itemId", "itemCode", "itemName", "movementType", "quantityChange", "previousQty", "newQty", "unitName", "reason", "performedByUid", "performedByName", "isSample", "orgId", "createdAt"]
+    },
+    "StockRequest": {
+      "title": "StockRequest",
+      "description": "Departmental stock requisition record with multi-tier approval status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestNo": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "departmentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "requestedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requestedByName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["submitted", "section_approved", "secretary_approved", "president_approved", "rejected", "issued", "completed"] },
+        "totalEstimatedValue": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "itemsSummary": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "formStatus": { "type": "string", "enum": ["uploaded", "pending"] },
+        "formFileName": { "type": "string", "maxLength": 140 },
+        "formFileDataUrl": { "type": "string", "maxLength": 350000 },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requestNo", "departmentId", "departmentName", "requestedByUid", "requestedByName", "status", "totalEstimatedValue", "itemCount", "isSample", "orgId", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only security and operations audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "module": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 80 },
+        "targetLabel": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "minLength": 2, "maxLength": 500 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "actorRole": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "module", "details", "actorUid", "actorName", "actorRole", "isSample", "orgId", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "In-app notification record for stock alerts and approval events.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 320 },
+        "type": { "type": "string", "enum": ["info", "warning", "success", "alert"] },
+        "linkModule": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 80 },
+        "isRead": { "type": "boolean" },
+        "isSample": { "type": "boolean" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "type", "isRead", "isSample", "orgId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/appConfig/public": {
+      "schema": { "$ref": "#/entities/AppPublicConfig" },
+      "description": "Public council branding and setup initialization state."
+    },
+    "/system/bootstrap": {
+      "schema": { "$ref": "#/entities/SystemBootstrap" },
+      "description": "One-time bootstrap lock recording the founding administrator UID."
+    },
+    "/roles/{roleId}": {
+      "schema": { "$ref": "#/entities/RoleDefinition" },
+      "description": "Database-driven role permission definitions."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII."
+    },
+    "/userDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/UserDirectoryEntry" },
+      "description": "Non-PII staff directory for internal workflow display."
+    },
+    "/categories/{catId}": {
+      "schema": { "$ref": "#/entities/MasterLookup" },
+      "description": "Inventory item categories."
+    },
+    "/units/{unitId}": {
+      "schema": { "$ref": "#/entities/MasterLookup" },
+      "description": "Units of measure."
+    },
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/MasterLookup" },
+      "description": "Council departments and sections."
+    },
+    "/locations/{locId}": {
+      "schema": { "$ref": "#/entities/MasterLookup" },
+      "description": "Physical storage locations."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Council inventory items (without sensitive unit cost)."
+    },
+    "/itemCosts/{itemId}": {
+      "schema": { "$ref": "#/entities/ItemCost" },
+      "description": "Confidential item unit costs gated by viewCosts role permission."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Immutable stock movement audit trail."
+    },
+    "/stockRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/StockRequest" },
+      "description": "Departmental stock requests and approval status."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system audit logs."
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User and council-wide in-app notifications."
+    }
+  }
+}
