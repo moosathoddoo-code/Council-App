@@ -47,15 +47,15 @@ export function SideDrawer({
         onClick={onClose}
       />
       <div
-        className={`relative z-10 flex h-full w-full ${widthClass} flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900`}
+        className={`relative z-10 flex h-full w-full ${widthClass} flex-col border-s border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900`}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-[#17294B] dark:text-slate-100">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-xs text-[#718096] dark:text-slate-400">
                 {subtitle}
               </p>
             )}

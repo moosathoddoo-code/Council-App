@@ -61,7 +61,7 @@ export function ItemDetailView({
     try {
       JsBarcode(barcodeRef.current, item.itemCode, {
         format: 'CODE128',
-        lineColor: '#0F2A4A',
+        lineColor: '#17294B',
         width: 1.8,
         height: 48,
         displayValue: true,
@@ -82,7 +82,7 @@ export function ItemDetailView({
         <button
           type="button"
           onClick={onBack}
-          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white"
         >
           <ArrowLeft className="h-4 w-4" />
           Return to Inventory
@@ -158,7 +158,7 @@ export function ItemDetailView({
             <button
               type="button"
               onClick={() => onEdit(item)}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
             >
               <Edit3 className="h-4 w-4" />
               Edit Item
@@ -314,7 +314,7 @@ export function ItemDetailView({
             <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Unit Cost</p>
-                <p className="tabular-nums mt-1 font-mono text-base font-bold text-[#0F2A4A] dark:text-[#0F9D8A]">
+                <p className="tabular-nums mt-1 font-mono text-base font-bold text-[#17294B] dark:text-[#009C91]">
                   {formatCurrency(
                     item.unitCost ?? 0,
                     appConfig.currencySymbol,
@@ -324,7 +324,7 @@ export function ItemDetailView({
               </div>
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">Total Stock Value</p>
-                <p className="tabular-nums mt-1 font-mono text-base font-bold text-[#0F2A4A] dark:text-[#0F9D8A]">
+                <p className="tabular-nums mt-1 font-mono text-base font-bold text-[#17294B] dark:text-[#009C91]">
                   {formatCurrency(
                     (item.unitCost ?? 0) * item.currentQty,
                     appConfig.currencySymbol,
@@ -348,7 +348,7 @@ export function ItemDetailView({
           </div>
 
           <div className="my-4 rounded-lg border border-slate-200 bg-white p-3">
-            <QRCodeSVG value={qrPayload} size={112} fgColor="#0F2A4A" />
+            <QRCodeSVG value={qrPayload} size={112} fgColor="#17294B" />
           </div>
 
           <div className="flex w-full justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-2">
@@ -473,7 +473,7 @@ export function ItemDetailView({
                   target="_blank"
                   rel="noreferrer"
                   download={item.poFileName || `${item.itemCode}-PO`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   {poUrl.startsWith('https://') ? (
                     <ExternalLink className="h-3.5 w-3.5" />

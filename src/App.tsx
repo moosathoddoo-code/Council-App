@@ -17,6 +17,7 @@ import {
 } from '@/src/firebase/client';
 import { recordAuditLog } from '@/src/firebase/seedService';
 import { ThemeProvider } from '@/src/context/ThemeContext';
+import { LanguageProvider } from '@/src/context/LanguageContext';
 import { ToastProvider, useToast } from '@/src/context/ToastContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { ErrorBoundary } from '@/src/components/common/ErrorBoundary';
@@ -90,6 +91,7 @@ function AuthenticatedWorkspace() {
   const initial = parseHashRoute();
   const [currentRoute, setCurrentRoute] = useState<AppRoute>(initial.route);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(initial.itemId);
+  const [inventoryStatusFilter, setInventoryStatusFilter] = useState<string>('all');
 
   // Firestore synchronized collections
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
@@ -211,13 +213,18 @@ function AuthenticatedWorkspace() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const navigate = useCallback((route: AppRoute, itemId?: string) => {
+  const navigate = useCallback((route: AppRoute, param?: string) => {
     setCurrentRoute(route);
-    if (route === 'inventory-detail' && itemId) {
-      setSelectedItemId(itemId);
-      window.location.hash = `#/inventory/${itemId}`;
+    if (route === 'inventory-detail' && param) {
+      setSelectedItemId(param);
+      window.location.hash = `#/inventory/${param}`;
+    } else if (route === 'inventory') {
+      setSelectedItemId(null);
+      setInventoryStatusFilter(param || 'all');
+      window.location.hash = `#/${route}`;
     } else {
       setSelectedItemId(null);
+      setInventoryStatusFilter('all');
       window.location.hash = `#/${route}`;
     }
   }, []);
@@ -588,7 +595,7 @@ function AuthenticatedWorkspace() {
           <button
             type="button"
             onClick={() => navigate(getDefaultRoute())}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
             {hasPermission('dashboard', 'view') ? 'Return to Dashboard' : 'Go to Inventory Catalogue'}
@@ -605,6 +612,7 @@ function AuthenticatedWorkspace() {
             movements={movements}
             requests={requests}
             purchaseOrders={purchaseOrders}
+            auditLogs={auditLogs}
             loading={dataLoading}
             onNavigate={navigate}
             onOpenNewItem={() => {
@@ -620,6 +628,7 @@ function AuthenticatedWorkspace() {
             categories={categories}
             locations={locations}
             loading={dataLoading}
+            initialStatusFilter={inventoryStatusFilter}
             onViewItem={(id) => navigate('inventory-detail', id)}
             onAddItem={() => {
               setEditingItem(null);
@@ -803,10 +812,10 @@ function AppGate() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F7FA] p-6 dark:bg-slate-950">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#0F2A4A] border-t-transparent dark:border-[#0F9D8A] dark:border-t-transparent" />
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F4F7FB] p-6 dark:bg-slate-950">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#17294B] border-t-transparent dark:border-[#009C91] dark:border-t-transparent" />
         <p className="mt-3 text-xs font-medium text-slate-500 dark:text-slate-400">
-          Verifying council credentials...
+          Verifying AA. Thoddoo Council credentials...
         </p>
       </div>
     );
@@ -827,11 +836,13 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
-        <ToastProvider>
-          <AuthProvider>
-            <AppGate />
-          </AuthProvider>
-        </ToastProvider>
+        <LanguageProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <AppGate />
+            </AuthProvider>
+          </ToastProvider>
+        </LanguageProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

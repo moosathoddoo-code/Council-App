@@ -18,11 +18,11 @@ export function HelpGuideView() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="erp-card p-6">
         <div className="flex items-start gap-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0F2A4A] text-white">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#17294B] text-white">
             <HelpCircle className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F9D8A] dark:text-teal-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#009C91] dark:text-teal-400">
               {appConfig.councilName} · Staff Reference Guide
             </p>
             <h2 className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100">
@@ -37,7 +37,7 @@ export function HelpGuideView() {
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="erp-card p-6">
-          <div className="flex items-center gap-2.5 text-[#0F2A4A] dark:text-teal-400">
+          <div className="flex items-center gap-2.5 text-[#17294B] dark:text-teal-400">
             <BookOpen className="h-4 w-4" strokeWidth={1.75} />
             <h3 className="erp-section-title">Your Core Responsibilities</h3>
           </div>
@@ -48,7 +48,7 @@ export function HelpGuideView() {
                 className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300"
               >
                 <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#0F9D8A]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#009C91]"
                   strokeWidth={1.75}
                 />
                 <span>{item}</span>
@@ -58,7 +58,7 @@ export function HelpGuideView() {
         </section>
 
         <section className="erp-card p-6">
-          <div className="flex items-center gap-2.5 text-[#0F2A4A] dark:text-teal-400">
+          <div className="flex items-center gap-2.5 text-[#17294B] dark:text-teal-400">
             <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
             <h3 className="erp-section-title">Council Rules &amp; Quick Tips</h3>
           </div>
@@ -69,7 +69,7 @@ export function HelpGuideView() {
                 className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300"
               >
                 <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[#0F2A4A] dark:text-teal-400"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#17294B] dark:text-teal-400"
                   strokeWidth={1.75}
                 />
                 <span>{tip}</span>

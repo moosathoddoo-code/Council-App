@@ -686,7 +686,7 @@ export function ReportsView({
   return (
     <div className="space-y-6">
       {/* Print-Only Official Council Report Letterhead */}
-      <div className="hidden print-only border-b-2 border-[#0F2A4A] pb-4 mb-6">
+      <div className="hidden print-only border-b-2 border-[#17294B] pb-4 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <CouncilEmblem
@@ -734,13 +734,13 @@ export function ReportsView({
                   onClick={() => handleExport('xlsx')}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                  <Download className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                   Export Excel
                 </button>
                 <button
                   type="button"
                   onClick={handleExportPdf}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Export PDF
@@ -768,7 +768,7 @@ export function ReportsView({
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
           </div>
@@ -789,7 +789,7 @@ export function ReportsView({
                   setToDateFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="rounded-lg border border-slate-300 bg-white py-2 pl-8 pr-3 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
           </div>
@@ -822,7 +822,7 @@ export function ReportsView({
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <div className="erp-card p-6">
           <p className="erp-caption font-medium">Selected Period</p>
-          <p className="mt-2 font-mono text-sm font-semibold text-[#0F2A4A] dark:text-teal-400">
+          <p className="mt-2 font-mono text-sm font-semibold text-[#17294B] dark:text-teal-400">
             {rangeLabel}
           </p>
           <p className="erp-caption mt-1.5 tabular-nums">
@@ -911,7 +911,7 @@ export function ReportsView({
                 }}
                 className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold ${
                   active
-                    ? 'bg-[#0F2A4A] text-white'
+                    ? 'bg-[#17294B] text-white'
                     : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
                 }`}
               >
@@ -944,7 +944,7 @@ export function ReportsView({
                     setPage(1);
                   }}
                   aria-label="Filter by category"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Categories</option>
                   {categories.map((c) => (
@@ -965,7 +965,7 @@ export function ReportsView({
                     setPage(1);
                   }}
                   aria-label="Filter by department"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Departments</option>
                   {departments.map((d) => (
@@ -984,7 +984,7 @@ export function ReportsView({
                     setPage(1);
                   }}
                   aria-label="Filter by officer"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Officers</option>
                   {uniqueMovementActors.map((a) => (
@@ -1004,7 +1004,7 @@ export function ReportsView({
                       setPage(1);
                     }}
                     aria-label="Filter by location"
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="all">All Locations</option>
                     {locations.map((l) => (
@@ -1020,7 +1020,7 @@ export function ReportsView({
                       setPage(1);
                     }}
                     aria-label="Filter by stock status"
-                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="all">All Statuses</option>
                     <option value="in_stock">In Stock</option>
@@ -1040,7 +1040,7 @@ export function ReportsView({
                     setPage(1);
                   }}
                   aria-label="Filter by movement type"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Movement Types</option>
                   <option value="stock_in">Stock In (Received)</option>
@@ -1111,7 +1111,7 @@ export function ReportsView({
                           <button
                             type="button"
                             onClick={() => onViewItem(m.itemId)}
-                            className="text-left font-medium text-slate-900 hover:text-[#0F9D8A] hover:underline dark:text-slate-100"
+                            className="text-left font-medium text-slate-900 hover:text-[#009C91] hover:underline dark:text-slate-100"
                           >
                             {m.itemName}
                           </button>
@@ -1209,14 +1209,14 @@ export function ReportsView({
                               : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
                         }
                       >
-                        <td className="px-4 py-3 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                           {row.itemCode}
                         </td>
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => onViewItem(row.itemId)}
-                            className="text-left font-medium hover:text-[#0F9D8A] hover:underline"
+                            className="text-left font-medium hover:text-[#009C91] hover:underline"
                           >
                             {row.itemName}
                           </button>
@@ -1290,7 +1290,7 @@ export function ReportsView({
                       <td className="px-4 py-3.5 text-right font-mono tabular-nums">
                         {d.issueCount}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-[#0F2A4A] dark:text-teal-400">
+                      <td className="px-4 py-3.5 text-right font-mono font-semibold tabular-nums text-[#17294B] dark:text-teal-400">
                         {d.totalUnits} units
                       </td>
                       {canViewFinancial && (
@@ -1344,14 +1344,14 @@ export function ReportsView({
                               : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
                         }
                       >
-                        <td className="px-4 py-3 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                        <td className="px-4 py-3 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                           {it.itemCode}
                         </td>
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => onViewItem(it.id)}
-                            className="text-left font-medium hover:text-[#0F9D8A] hover:underline"
+                            className="text-left font-medium hover:text-[#009C91] hover:underline"
                           >
                             {it.name}
                           </button>
@@ -1412,7 +1412,7 @@ export function ReportsView({
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {pagedPOs.map((po) => (
                     <tr key={po.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                         {po.poNumber}
                       </td>
                       <td className="px-4 py-3 font-mono tabular-nums">
@@ -1472,7 +1472,7 @@ export function ReportsView({
                       <td className="px-4 py-3 font-mono tabular-nums">
                         {formatDate(r.createdAt, dateFmt, tz)}
                       </td>
-                      <td className="px-4 py-3 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                      <td className="px-4 py-3 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                         {r.requestNo}
                       </td>
                       <td className="px-4 py-3">{r.departmentName}</td>
@@ -1526,7 +1526,7 @@ export function ReportsView({
                       <td className="whitespace-nowrap px-4 py-3">
                         <StatusPill tone="neutral" label={l.module} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-[#0F2A4A] dark:text-teal-400">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-semibold text-[#17294B] dark:text-teal-400">
                         {l.action}
                       </td>
                       <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{l.details}</td>

@@ -31,16 +31,20 @@ import {
   ArrowRight,
   CheckCircle2,
   AlertCircle,
+  Languages,
+  Calendar,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useToast } from '@/src/context/ToastContext';
+import { useLanguage } from '@/src/context/LanguageContext';
+import { THODDOO_IDENTITY } from '@/src/i18n/translations';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { formatDate } from '@/src/utils/dateFormat';
 import { DEFAULT_ROLES, normalizeRoleId } from '@/src/config/defaultRoles';
 import type { AppNotification, AppRoute, ItemWithCost, ModuleKey } from '@/src/types/inventory';
 
-const APP_VERSION = 'v1.0.0';
+const APP_VERSION = 'v2.1.0';
 
 interface NavItemConfig {
   route: AppRoute;
@@ -88,6 +92,7 @@ export function AppShell({
   } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
+  const { language, toggleLanguage, t } = useLanguage();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -152,93 +157,98 @@ export function AppShell({
   const navGroups: NavGroup[] = useMemo(
     () => [
       {
-        label: 'Overview',
+        label: t('nav.group.overview'),
         items: [
           {
             route: 'dashboard',
-            label: 'Dashboard',
+            label: t('nav.dashboard'),
             icon: LayoutDashboard,
             visible: canAccess('dashboard'),
           },
         ],
       },
       {
-        label: 'Operations',
+        label: t('nav.group.inventory'),
         items: [
           {
             route: 'inventory',
-            label: 'Inventory',
+            label: t('nav.inventory'),
             icon: Package,
             visible: canAccess('inventory'),
           },
           {
             route: 'stock-in',
-            label: 'Stock In',
+            label: t('nav.stockIn'),
             icon: PackagePlus,
             visible: canAccess('stockIn'),
           },
           {
             route: 'stock-out',
-            label: 'Stock Out',
+            label: t('nav.stockOut'),
             icon: PackageMinus,
             visible: canAccess('stockOut'),
           },
           {
             route: 'requests',
-            label: 'Requests',
+            label: t('nav.requests'),
             icon: ClipboardList,
             visible: canAccess('requests'),
             badgeCount: pendingRequestsCount,
           },
           {
-            route: 'suppliers',
-            label: 'Purchasing',
-            icon: Truck,
-            visible: canAccess('suppliers'),
-          },
-          {
             route: 'stock-count',
-            label: 'Stock Count',
+            label: t('nav.stockCount'),
             icon: ClipboardCheck,
             visible: canAccess('stockCount'),
           },
         ],
       },
       {
-        label: 'Analytics',
+        label: t('nav.group.procurement'),
+        items: [
+          {
+            route: 'suppliers',
+            label: t('nav.suppliers'),
+            icon: Truck,
+            visible: canAccess('suppliers'),
+          },
+        ],
+      },
+      {
+        label: t('nav.group.reports'),
         items: [
           {
             route: 'reports',
-            label: 'Reports',
+            label: t('nav.reports'),
             icon: BarChart3,
             visible: canAccess('reports'),
           },
         ],
       },
       {
-        label: 'Administration',
+        label: t('nav.group.administration'),
         items: [
           {
             route: 'admin-users',
-            label: 'Users',
+            label: t('nav.users'),
             icon: Users,
             visible: canAccess('administration', 'manageUsers'),
           },
           {
             route: 'admin-roles',
-            label: 'Permissions',
+            label: t('nav.permissions'),
             icon: Shield,
             visible: canAccess('administration', 'manageRoles'),
           },
           {
             route: 'admin-settings',
-            label: 'Settings',
+            label: t('nav.settings'),
             icon: Settings,
             visible: canAccess('administration', 'manageSettings'),
           },
           {
             route: 'admin-audit',
-            label: 'Audit Log',
+            label: t('nav.auditLog'),
             icon: FileClock,
             visible: canAccess('administration', 'viewAuditLogs'),
           },
@@ -246,7 +256,7 @@ export function AppShell({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [userProfile, roleDefinition, pendingRequestsCount]
+    [userProfile, roleDefinition, pendingRequestsCount, language]
   );
 
   const visibleNavItems = useMemo(
@@ -282,27 +292,28 @@ export function AppShell({
   );
 
   const routeMeta = useMemo(() => {
+    const home = t('common.home');
     const map: Record<AppRoute, { title: string; crumbs: string[] }> = {
-      dashboard: { title: 'Dashboard', crumbs: ['Home', 'Dashboard'] },
-      inventory: { title: 'Inventory', crumbs: ['Home', 'Inventory', 'Items'] },
+      dashboard: { title: t('nav.dashboard'), crumbs: [home, t('nav.dashboard')] },
+      inventory: { title: t('nav.inventory'), crumbs: [home, t('nav.group.inventory'), t('nav.inventory')] },
       'inventory-detail': {
-        title: selectedItemName || 'Item Details',
-        crumbs: ['Home', 'Inventory', selectedItemName || 'Item Details'],
+        title: selectedItemName || t('nav.itemDetails'),
+        crumbs: [home, t('nav.inventory'), selectedItemName || t('nav.itemDetails')],
       },
-      'stock-in': { title: 'Stock In', crumbs: ['Home', 'Operations', 'Stock In'] },
-      'stock-out': { title: 'Stock Out', crumbs: ['Home', 'Operations', 'Stock Out'] },
-      requests: { title: 'Requests', crumbs: ['Home', 'Operations', 'Requests'] },
-      suppliers: { title: 'Purchasing', crumbs: ['Home', 'Operations', 'Purchasing'] },
-      'stock-count': { title: 'Stock Count', crumbs: ['Home', 'Operations', 'Stock Count'] },
-      reports: { title: 'Reports', crumbs: ['Home', 'Analytics', 'Reports'] },
-      'admin-users': { title: 'Users', crumbs: ['Home', 'Administration', 'Users'] },
-      'admin-roles': { title: 'Permissions', crumbs: ['Home', 'Administration', 'Permissions'] },
-      'admin-settings': { title: 'Settings', crumbs: ['Home', 'Administration', 'Settings'] },
-      'admin-audit': { title: 'Audit Log', crumbs: ['Home', 'Administration', 'Audit Log'] },
-      help: { title: 'Role Help Guide', crumbs: ['Home', 'Help Guide'] },
+      'stock-in': { title: t('nav.stockIn'), crumbs: [home, t('nav.group.inventory'), t('nav.stockIn')] },
+      'stock-out': { title: t('nav.stockOut'), crumbs: [home, t('nav.group.inventory'), t('nav.stockOut')] },
+      requests: { title: t('nav.requests'), crumbs: [home, t('nav.group.inventory'), t('nav.requests')] },
+      suppliers: { title: t('nav.suppliers'), crumbs: [home, t('nav.group.procurement'), t('nav.suppliers')] },
+      'stock-count': { title: t('nav.stockCount'), crumbs: [home, t('nav.group.inventory'), t('nav.stockCount')] },
+      reports: { title: t('nav.reports'), crumbs: [home, t('nav.group.reports'), t('nav.reports')] },
+      'admin-users': { title: t('nav.users'), crumbs: [home, t('nav.group.administration'), t('nav.users')] },
+      'admin-roles': { title: t('nav.permissions'), crumbs: [home, t('nav.group.administration'), t('nav.permissions')] },
+      'admin-settings': { title: t('nav.settings'), crumbs: [home, t('nav.group.administration'), t('nav.settings')] },
+      'admin-audit': { title: t('nav.auditLog'), crumbs: [home, t('nav.group.administration'), t('nav.auditLog')] },
+      help: { title: t('common.helpGuide'), crumbs: [home, t('common.helpGuide')] },
     };
     return map[currentRoute];
-  }, [currentRoute, selectedItemName]);
+  }, [currentRoute, selectedItemName, t]);
 
   const roleDisplayName =
     roleDefinition?.name ||
@@ -316,6 +327,10 @@ export function AppShell({
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
+
+  const displayCouncilName = appConfig.councilName || THODDOO_IDENTITY.englishName;
+  const dateFmt = appConfig.dateFormat ?? 'DD MMM YYYY';
+  const tz = appConfig.timeZone ?? 'Indian/Maldives';
 
   const handleSelectNav = (route: AppRoute) => {
     setMobileMenuOpen(false);
@@ -356,8 +371,8 @@ export function AppShell({
     const collapsed = !isMobile && sidebarCollapsed;
 
     return (
-      <div className="flex h-full flex-col bg-[#0B1F38] text-slate-100">
-        {/* Top Brand + Collapse Control */}
+      <div className="flex h-full flex-col bg-[#17294B] text-slate-100">
+        {/* Top Official Thoddoo Council Brand + Collapse Control */}
         <div
           className={`flex items-center border-b border-white/10 ${
             collapsed ? 'justify-center px-2 py-4' : 'justify-between gap-2 px-4 py-4'
@@ -366,23 +381,23 @@ export function AppShell({
           <button
             type="button"
             onClick={() => handleSelectNav(canAccess('dashboard') ? 'dashboard' : 'inventory')}
-            title={appConfig.councilName}
-            className={`flex min-w-0 items-center gap-3 text-left ${
+            title={`${displayCouncilName} — ${THODDOO_IDENTITY.dhivehiName}`}
+            className={`flex min-w-0 items-center gap-3 text-start ${
               collapsed ? 'justify-center' : 'flex-1'
             }`}
           >
             <CouncilEmblem
               logoDataUrl={appConfig.logoDataUrl}
-              councilName={appConfig.councilName}
+              councilName={displayCouncilName}
               size="md"
             />
             {!collapsed && (
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-[13px] font-semibold leading-snug text-white">
-                  {appConfig.councilName}
+                <p className="text-[13px] font-semibold leading-tight text-white">
+                  {displayCouncilName}
                 </p>
-                <p className="mt-0.5 text-[11px] font-medium text-[#0F9D8A]">
-                  CivicStore ERP
+                <p className="font-thaana mt-0.5 truncate text-[11px] font-medium text-[#5EEAD4]">
+                  {THODDOO_IDENTITY.dhivehiName}
                 </p>
               </div>
             )}
@@ -402,11 +417,11 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(true)}
-                title="Collapse sidebar"
-                aria-label="Collapse sidebar"
-                className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                title={t('shell.collapseSidebar')}
+                aria-label={t('shell.collapseSidebar')}
+                className="shrink-0 rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
               >
-                <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
+                <PanelLeftClose className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
               </button>
             )
           )}
@@ -417,18 +432,18 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
-              title="Expand sidebar"
-              aria-label="Expand sidebar"
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+              title={t('shell.expandSidebar')}
+              aria-label={t('shell.expandSidebar')}
+              className="rounded-lg p-1.5 text-slate-300 hover:bg-white/10 hover:text-white"
             >
-              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.75} />
+              <PanelLeftOpen className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
             </button>
           </div>
         )}
 
         {/* Grouped Navigation */}
         <nav
-          className={`flex-1 overflow-y-auto py-4 ${collapsed ? 'space-y-3 px-2' : 'space-y-6 px-3'}`}
+          className={`flex-1 overflow-y-auto py-4 ${collapsed ? 'space-y-3 px-2' : 'space-y-5 px-3'}`}
           aria-label="Primary Sidebar"
         >
           {navGroups.map((group) => {
@@ -455,24 +470,23 @@ export function AppShell({
                           type="button"
                           onClick={() => handleSelectNav(item.route)}
                           title={item.label}
-                          className={`relative flex w-full items-center rounded-lg text-left text-sm font-medium ${
+                          className={`relative flex w-full items-center rounded-lg text-start text-sm font-medium ${
                             collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2.5'
                           } ${
                             active
-                              ? 'bg-white/[0.09] text-white'
-                              : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
+                              ? 'bg-[#20385F] text-white'
+                              : 'text-slate-200 hover:bg-[#20385F]/65 hover:text-white'
                           }`}
                         >
-                          {/* Teal left indicator bar on active item */}
                           {active && (
                             <span
                               aria-hidden="true"
-                              className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-r-full bg-[#0F9D8A]"
+                              className="absolute bottom-1.5 start-0 top-1.5 w-[3px] rounded-e-full bg-[#009C91]"
                             />
                           )}
                           <Icon
                             className={`h-4 w-4 shrink-0 ${
-                              active ? 'text-[#0F9D8A]' : 'text-slate-400 group-hover:text-slate-200'
+                              active ? 'text-[#009C91]' : 'text-slate-300 group-hover:text-white'
                             }`}
                             strokeWidth={1.75}
                           />
@@ -480,12 +494,12 @@ export function AppShell({
                             <span className="flex-1 truncate">{item.label}</span>
                           )}
                           {!collapsed && typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                            <span className="tabular-nums rounded-full bg-[#0F9D8A]/20 px-2 py-0.5 text-[11px] font-semibold text-[#5EEAD4]">
+                            <span className="tabular-nums rounded-full bg-[#009C91]/25 px-2 py-0.5 text-[11px] font-semibold text-[#5EEAD4]">
                               {item.badgeCount}
                             </span>
                           )}
                           {collapsed && typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#0F9D8A]" />
+                            <span className="absolute end-1.5 top-1.5 h-2 w-2 rounded-full bg-[#009C91]" />
                           )}
                         </button>
                       </li>
@@ -503,24 +517,24 @@ export function AppShell({
             <div className="flex flex-col items-center gap-2">
               <div
                 title={`${userProfile?.fullName || 'User'} — ${roleDisplayName}`}
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-xs font-semibold text-[#5EEAD4]"
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#20385F] text-xs font-semibold text-[#5EEAD4] ring-1 ring-white/10"
               >
                 {initials}
               </div>
               <button
                 type="button"
                 onClick={() => void logout()}
-                title="Sign Out"
-                aria-label="Sign Out"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+                title={t('common.signOut')}
+                aria-label={t('common.signOut')}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-[#20385F] text-slate-200 hover:bg-white/10 hover:text-white"
               >
-                <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                <LogOut className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
               </button>
             </div>
           ) : (
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+            <div className="rounded-xl border border-white/10 bg-[#20385F] p-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-xs font-semibold text-[#5EEAD4]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#009C91]/20 text-xs font-semibold text-[#5EEAD4]">
                   {initials}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -533,10 +547,10 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/10 hover:text-white"
+                className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10 hover:text-white"
               >
-                <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Sign Out
+                <LogOut className="h-3.5 w-3.5 rtl:rotate-180" strokeWidth={1.75} />
+                {t('common.signOut')}
               </button>
             </div>
           )}
@@ -546,10 +560,10 @@ export function AppShell({
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F5F7FA] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      {/* Desktop Fixed Sidebar (272px expanded, 72px collapsed) */}
+    <div className="flex min-h-screen bg-[#F4F7FB] text-[#263449] dark:bg-slate-950 dark:text-slate-100">
+      {/* Desktop Fixed Sidebar (272px expanded, 72px collapsed, RTL mirrored with logical start-0) */}
       <aside
-        className={`no-print hidden shrink-0 border-r border-slate-200 dark:border-slate-800 lg:fixed lg:inset-y-0 lg:left-0 lg:block ${
+        className={`no-print hidden shrink-0 border-e border-slate-200 dark:border-slate-800 lg:fixed lg:inset-y-0 lg:start-0 lg:block ${
           sidebarCollapsed ? 'w-[72px]' : 'w-[272px]'
         }`}
       >
@@ -572,11 +586,11 @@ export function AppShell({
       {/* Main Content Area */}
       <div
         className={`flex min-w-0 flex-1 flex-col ${
-          sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-[272px]'
+          sidebarCollapsed ? 'lg:ps-[72px]' : 'lg:ps-[272px]'
         }`}
       >
         {/* Fixed White Top Bar with Thin Bottom Border */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -587,17 +601,25 @@ export function AppShell({
               <Menu className="h-5 w-5" strokeWidth={1.75} />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold leading-tight text-slate-900 dark:text-slate-100 sm:text-2xl sm:leading-7">
+              <h1 className="truncate text-lg font-semibold leading-tight text-[#17294B] dark:text-slate-100 sm:text-xl sm:leading-7">
                 {routeMeta.title}
               </h1>
-              <nav aria-label="Breadcrumb" className="hidden items-center gap-1 text-xs text-slate-500 dark:text-slate-400 sm:flex">
+              <nav
+                aria-label="Breadcrumb"
+                className="hidden items-center gap-1 text-xs text-[#718096] dark:text-slate-400 sm:flex"
+              >
                 {routeMeta.crumbs.map((crumb, idx) => (
                   <React.Fragment key={`${crumb}-${idx}`}>
-                    {idx > 0 && <ChevronRight className="h-3 w-3 text-slate-400" strokeWidth={1.75} />}
+                    {idx > 0 && (
+                      <ChevronRight
+                        className="h-3 w-3 text-slate-400 rtl:rotate-180"
+                        strokeWidth={1.75}
+                      />
+                    )}
                     <span
                       className={
                         idx === routeMeta.crumbs.length - 1
-                          ? 'max-w-[200px] truncate font-medium text-slate-700 dark:text-slate-200'
+                          ? 'max-w-[200px] truncate font-medium text-[#263449] dark:text-slate-200'
                           : 'truncate'
                       }
                     >
@@ -610,17 +632,17 @@ export function AppShell({
           </div>
 
           {/* Command-Palette Global Search Trigger */}
-          <div className="hidden flex-1 justify-center md:flex">
+          <div className="hidden flex-1 justify-center lg:flex">
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="flex w-full max-w-md items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F5F7FA] px-3.5 py-2 text-left text-xs text-slate-500 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-slate-600"
+              className="flex w-full max-w-md items-center justify-between gap-3 rounded-lg border border-slate-200 bg-[#F4F7FB] px-3.5 py-2 text-start text-xs text-[#718096] hover:border-slate-300 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-400 dark:hover:border-slate-600"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="h-4 w-4 shrink-0 text-slate-400" strokeWidth={1.75} />
-                <span className="truncate">Search items, codes, locations, or pages...</span>
+                <span className="truncate">{t('shell.searchPlaceholder')}</span>
               </span>
-              <kbd className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              <kbd className="ltr-preserve shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#718096] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
                 Ctrl+K
               </kbd>
             </button>
@@ -628,22 +650,44 @@ export function AppShell({
 
           {/* Right Action Controls */}
           <div className="flex shrink-0 items-center gap-2">
+            {/* Current Date (Maldives Time) */}
+            <div className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-[#F4F7FB] px-2.5 py-1.5 text-xs font-medium text-[#263449] dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300 xl:flex">
+              <Calendar className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
+              <span className="ltr-preserve tabular-nums">
+                {formatDate(new Date(), dateFmt, tz)}
+              </span>
+            </div>
+
             {/* Mobile search trigger */}
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="Open command search"
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+              className="rounded-lg border border-slate-200 p-2 text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
             >
               <Search className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+
+            {/* English / Dhivehi Language Switcher */}
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={language === 'en' ? 'Switch to Dhivehi' : 'Switch to English'}
+              title={language === 'en' ? 'Switch to Dhivehi (ދިވެހި)' : 'Switch to English'}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-[#17294B] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <Languages className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
+              <span className={language === 'en' ? 'font-thaana' : ''}>
+                {language === 'en' ? 'ދިވެހި' : 'EN'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              title={theme === 'dark' ? t('common.lightMode') : t('common.darkMode')}
+              className="rounded-lg border border-slate-200 p-2 text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" strokeWidth={1.75} />
@@ -660,31 +704,31 @@ export function AppShell({
                   setNotifOpen((v) => !v);
                   setProfileMenuOpen(false);
                 }}
-                aria-label="Open notifications"
-                className="relative rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                aria-label={t('shell.notifications')}
+                className="relative rounded-lg border border-slate-200 p-2 text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Bell className="h-4 w-4" strokeWidth={1.75} />
                 {unreadCount > 0 && (
-                  <span className="tabular-nums absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
+                  <span className="tabular-nums absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
                     {unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 top-full z-40 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute end-0 top-full z-40 mt-2 w-80 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 dark:border-slate-800">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Notifications
+                    <span className="text-xs font-semibold text-[#17294B] dark:text-slate-100">
+                      {t('shell.notifications')}
                     </span>
-                    <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {unreadCount} unread
+                    <span className="tabular-nums rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-[#718096] dark:bg-slate-800 dark:text-slate-300">
+                      {unreadCount} {t('shell.unread')}
                     </span>
                   </div>
                   <div className="max-h-72 overflow-y-auto py-1">
                     {notifications.length === 0 ? (
-                      <p className="px-3 py-6 text-center text-xs text-slate-500">
-                        No notifications right now.
+                      <p className="px-3 py-6 text-center text-xs text-[#718096]">
+                        {t('shell.noNotifications')}
                       </p>
                     ) : (
                       notifications.slice(0, 8).map((n) => (
@@ -697,25 +741,25 @@ export function AppShell({
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <p className="font-semibold text-slate-900 dark:text-slate-100">
+                            <p className="font-semibold text-[#17294B] dark:text-slate-100">
                               {n.title}
                             </p>
                             {!n.isRead && (
                               <button
                                 type="button"
                                 onClick={() => onMarkNotificationRead(n.id)}
-                                title="Mark as read"
-                                className="rounded p-0.5 text-[#0F9D8A] hover:bg-teal-100 dark:text-teal-400"
+                                title={t('shell.markRead')}
+                                className="rounded p-0.5 text-[#009C91] hover:bg-teal-100 dark:text-teal-400"
                               >
                                 <CheckCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                               </button>
                             )}
                           </div>
-                          <p className="mt-0.5 leading-relaxed text-slate-600 dark:text-slate-400">
+                          <p className="mt-0.5 leading-relaxed text-[#263449] dark:text-slate-400">
                             {n.message}
                           </p>
-                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                            <span>{formatDate(n.createdAt)}</span>
+                          <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#718096]">
+                            <span className="ltr-preserve">{formatDate(n.createdAt, dateFmt, tz)}</span>
                             {n.linkModule &&
                               (n.linkModule !== 'admin-users' ||
                                 canAccess('administration', 'manageUsers')) &&
@@ -726,9 +770,9 @@ export function AppShell({
                                     setNotifOpen(false);
                                     onNavigate(n.linkModule as AppRoute);
                                   }}
-                                  className="font-medium text-[#0F9D8A] hover:underline"
+                                  className="font-medium text-[#009C91] hover:underline"
                                 >
-                                  Open
+                                  {t('common.open')}
                                 </button>
                               )}
                           </div>
@@ -748,13 +792,13 @@ export function AppShell({
                   setProfileMenuOpen((v) => !v);
                   setNotifOpen(false);
                 }}
-                className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-left text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-start text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
               >
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0F2A4A] text-[11px] font-semibold text-white">
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-[#17294B] text-[11px] font-semibold text-white">
                   {initials}
                 </div>
-                <div className="hidden text-left sm:block">
-                  <p className="max-w-28 truncate font-semibold text-slate-900 dark:text-slate-100">
+                <div className="hidden text-start sm:block">
+                  <p className="max-w-28 truncate font-semibold text-[#17294B] dark:text-slate-100">
                     {userProfile?.fullName}
                   </p>
                 </div>
@@ -762,15 +806,15 @@ export function AppShell({
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
+                <div className="absolute end-0 top-full z-40 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 shadow-xl dark:border-slate-700 dark:bg-slate-900">
                   <div className="border-b border-slate-100 px-3 py-2.5 dark:border-slate-800">
-                    <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="truncate text-sm font-semibold text-[#17294B] dark:text-slate-100">
                       {userProfile?.fullName}
                     </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    <p className="ltr-preserve truncate text-xs text-[#718096] dark:text-slate-400">
                       {userProfile?.email}
                     </p>
-                    <p className="mt-1 truncate text-xs font-medium text-[#0F9D8A]">
+                    <p className="mt-1 truncate text-xs font-medium text-[#009C91]">
                       {roleDisplayName}
                     </p>
                   </div>
@@ -781,10 +825,10 @@ export function AppShell({
                         setProfileMenuOpen(false);
                         setProfileModalOpen(true);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-[#263449] hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <UserIcon className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                      My Profile
+                      {t('common.myProfile')}
                     </button>
                     <button
                       type="button"
@@ -793,26 +837,22 @@ export function AppShell({
                         setPwdError(null);
                         setPasswordModalOpen(true);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-[#263449] hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <KeyRound className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                      Change Password
+                      {t('common.changePassword')}
                     </button>
-                    {(canAccess('dashboard') ||
-                      canAccess('reports') ||
-                      canAccess('administration', 'manageUsers')) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          onNavigate('help');
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                      >
-                        <HelpCircle className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                        Role Help Guide
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onNavigate('help');
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-[#263449] hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <HelpCircle className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
+                      {t('common.helpGuide')}
+                    </button>
                     <div className="my-1 h-px bg-slate-100 dark:bg-slate-800" />
                     <button
                       type="button"
@@ -820,10 +860,10 @@ export function AppShell({
                         setProfileMenuOpen(false);
                         void logout();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                      className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-start text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
                     >
-                      <LogOut className="h-4 w-4" strokeWidth={1.75} />
-                      Sign Out
+                      <LogOut className="h-4 w-4 rtl:rotate-180" strokeWidth={1.75} />
+                      {t('common.signOut')}
                     </button>
                   </div>
                 </div>
@@ -835,14 +875,14 @@ export function AppShell({
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6">{children}</main>
 
-        {/* Small Workspace Footer */}
-        <footer className="no-print border-t border-slate-200 bg-white px-6 py-3 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+        {/* Official Thoddoo Council Footer */}
+        <footer className="no-print border-t border-slate-200 bg-white px-6 py-3 text-xs text-[#718096] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
           <div className="flex flex-col items-start justify-between gap-1 sm:flex-row sm:items-center">
-            <span className="truncate font-medium text-slate-600 dark:text-slate-300">
-              {appConfig.councilName}
+            <span className="truncate font-medium text-[#263449] dark:text-slate-300">
+              {displayCouncilName} · {THODDOO_IDENTITY.dhivehiName}
             </span>
-            <span className="tabular-nums text-slate-500 dark:text-slate-400">
-              CivicStore Inventory System · {APP_VERSION}
+            <span className="ltr-preserve tabular-nums text-[#718096] dark:text-slate-400">
+              {THODDOO_IDENTITY.website} · {APP_VERSION}
             </span>
           </div>
         </footer>
@@ -869,13 +909,13 @@ export function AppShell({
                 type="text"
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
-                placeholder="Search inventory items, codes, locations, or jump to a page..."
-                className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
+                placeholder={t('shell.cmdPlaceholder')}
+                className="w-full bg-transparent text-sm text-[#263449] placeholder:text-slate-400 focus:outline-none dark:text-slate-100"
               />
               <button
                 type="button"
                 onClick={() => setCmdOpen(false)}
-                className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400"
+                className="ltr-preserve rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-[#718096] hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400"
               >
                 ESC
               </button>
@@ -885,7 +925,7 @@ export function AppShell({
               {cmdNavResults.length > 0 && (
                 <div className="mb-2">
                   <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Navigation
+                    {t('shell.cmdNavTitle')}
                   </p>
                   <div className="mt-1 space-y-0.5">
                     {cmdNavResults.map((nav) => {
@@ -898,13 +938,13 @@ export function AppShell({
                             setCmdOpen(false);
                             onNavigate(nav.route);
                           }}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-start text-xs font-medium text-[#263449] hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <span className="flex items-center gap-2.5">
                             <Icon className="h-4 w-4 text-slate-400" strokeWidth={1.75} />
                             {nav.label}
                           </span>
-                          <ArrowRight className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
+                          <ArrowRight className="h-3.5 w-3.5 text-slate-400 rtl:rotate-180" strokeWidth={1.75} />
                         </button>
                       );
                     })}
@@ -914,11 +954,11 @@ export function AppShell({
 
               <div>
                 <p className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Inventory Items
+                  {t('shell.cmdItemsTitle')}
                 </p>
                 {cmdItemResults.length === 0 ? (
-                  <p className="px-3 py-4 text-center text-xs text-slate-500">
-                    No matching inventory records found.
+                  <p className="px-3 py-4 text-center text-xs text-[#718096]">
+                    {t('shell.cmdNoItems')}
                   </p>
                 ) : (
                   <div className="mt-1 space-y-0.5">
@@ -930,17 +970,17 @@ export function AppShell({
                           setCmdOpen(false);
                           onNavigate('inventory-detail', item.id);
                         }}
-                        className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-start text-xs hover:bg-slate-100 dark:hover:bg-slate-800"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-slate-900 dark:text-slate-100">
+                          <p className="truncate font-medium text-[#17294B] dark:text-slate-100">
                             {item.name}
                           </p>
-                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                            {item.itemCode} · {item.categoryName} · {item.locationName}
+                          <p className="truncate text-[11px] text-[#718096] dark:text-slate-400">
+                            <span className="ltr-preserve font-mono">{item.itemCode}</span> · {item.categoryName} · {item.locationName}
                           </p>
                         </div>
-                        <span className="tabular-nums shrink-0 font-mono text-xs font-semibold text-[#0F9D8A]">
+                        <span className="ltr-preserve tabular-nums shrink-0 font-mono text-xs font-semibold text-[#009C91]">
                           {item.currentQty} {item.unitName}
                         </span>
                       </button>
@@ -958,21 +998,21 @@ export function AppShell({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="My Profile"
+          aria-label={t('common.myProfile')}
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
         >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4 dark:border-slate-800">
               <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#0F2A4A] text-sm font-semibold text-white">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#17294B] text-sm font-semibold text-white">
                   {initials}
                 </div>
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                    My Profile
+                  <h2 className="text-base font-semibold text-[#17294B] dark:text-slate-100">
+                    {t('common.myProfile')}
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Council staff credentials &amp; assignment
+                  <p className="text-xs text-[#718096] dark:text-slate-400">
+                    {displayCouncilName}
                   </p>
                 </div>
               </div>
@@ -988,31 +1028,31 @@ export function AppShell({
 
             <dl className="mt-5 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
               <div>
-                <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Full Name</dt>
-                <dd className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
+                <dt className="text-xs font-medium text-[#718096] dark:text-slate-400">Full Name</dt>
+                <dd className="mt-0.5 font-medium text-[#17294B] dark:text-slate-100">
                   {userProfile?.fullName || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Assigned Role</dt>
-                <dd className="mt-0.5 font-medium text-[#0F9D8A]">{roleDisplayName}</dd>
+                <dt className="text-xs font-medium text-[#718096] dark:text-slate-400">Assigned Role</dt>
+                <dd className="mt-0.5 font-medium text-[#009C91]">{roleDisplayName}</dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Official Email</dt>
-                <dd className="mt-0.5 font-mono text-xs text-slate-900 dark:text-slate-100">
+                <dt className="text-xs font-medium text-[#718096] dark:text-slate-400">Official Email</dt>
+                <dd className="ltr-preserve mt-0.5 font-mono text-xs text-[#263449] dark:text-slate-100">
                   {userProfile?.email || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Department</dt>
-                <dd className="mt-0.5 text-slate-900 dark:text-slate-100">
+                <dt className="text-xs font-medium text-[#718096] dark:text-slate-400">Department</dt>
+                <dd className="mt-0.5 text-[#263449] dark:text-slate-100">
                   {userProfile?.departmentName || '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">Last Sign-In</dt>
-                <dd className="mt-0.5 tabular-nums text-slate-900 dark:text-slate-100">
-                  {formatDate(userProfile?.lastLoginAt)}
+                <dt className="text-xs font-medium text-[#718096] dark:text-slate-400">Last Sign-In</dt>
+                <dd className="ltr-preserve mt-0.5 tabular-nums text-[#263449] dark:text-slate-100">
+                  {formatDate(userProfile?.lastLoginAt, dateFmt, tz)}
                 </dd>
               </div>
             </dl>
@@ -1021,9 +1061,9 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setProfileModalOpen(false)}
-                className="rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+                className="rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
               >
-                Done
+                {t('common.done')}
               </button>
             </div>
           </div>
@@ -1035,17 +1075,17 @@ export function AppShell({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Change Password"
+          aria-label={t('common.changePassword')}
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[1px]"
         >
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-start justify-between border-b border-slate-200 pb-4 dark:border-slate-800">
               <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  Change Password
+                <h2 className="text-base font-semibold text-[#17294B] dark:text-slate-100">
+                  {t('common.changePassword')}
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  Update the password for {userProfile?.email}
+                <p className="ltr-preserve mt-0.5 text-xs text-[#718096] dark:text-slate-400">
+                  {userProfile?.email}
                 </p>
               </div>
               <button
@@ -1067,44 +1107,47 @@ export function AppShell({
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-semibold text-[#263449] dark:text-slate-300">
                   Current Password
                 </label>
                 <input
                   type="password"
                   required
+                  dir="ltr"
                   value={currentPwd}
                   onChange={(e) => setCurrentPwd(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-semibold text-[#263449] dark:text-slate-300">
                   New Password
                 </label>
                 <input
                   type="password"
                   required
                   minLength={8}
+                  dir="ltr"
                   value={newPwd}
                   onChange={(e) => setNewPwd(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
-                <p className="mt-1 text-xs text-slate-500">Minimum 8 characters.</p>
+                <p className="mt-1 text-xs text-[#718096]">Minimum 8 characters.</p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="block text-xs font-semibold text-[#263449] dark:text-slate-300">
                   Confirm New Password
                 </label>
                 <input
                   type="password"
                   required
                   minLength={8}
+                  dir="ltr"
                   value={confirmPwd}
                   onChange={(e) => setConfirmPwd(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
 
@@ -1112,17 +1155,17 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setPasswordModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-medium text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={pwdBusy}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {pwdBusy ? 'Updating...' : 'Update Password'}
+                  {pwdBusy ? t('common.processing') : 'Update Password'}
                 </button>
               </div>
             </form>
@@ -1140,13 +1183,13 @@ export function AppShell({
           <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <Clock className="h-5 w-5" strokeWidth={1.75} />
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Session Expiring Soon
+              <h2 className="text-base font-semibold text-[#17294B] dark:text-slate-100">
+                {t('shell.sessionExpiring')}
               </h2>
             </div>
-            <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-sm text-[#263449] dark:text-slate-400">
               For security, you will be automatically signed out in{' '}
-              <span className="tabular-nums font-mono font-bold text-slate-900 dark:text-slate-100">
+              <span className="ltr-preserve tabular-nums font-mono font-bold text-[#17294B] dark:text-slate-100">
                 {inactivitySecondsLeft}s
               </span>{' '}
               due to 30 minutes of inactivity.
@@ -1155,16 +1198,16 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
               >
-                Sign Out Now
+                {t('shell.signOutNow')}
               </button>
               <button
                 type="button"
                 onClick={staySignedIn}
-                className="rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+                className="rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
               >
-                Stay Signed In
+                {t('shell.staySignedIn')}
               </button>
             </div>
           </div>

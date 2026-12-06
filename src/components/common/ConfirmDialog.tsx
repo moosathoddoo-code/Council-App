@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useLanguage } from '@/src/context/LanguageContext';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -11,27 +12,33 @@ interface ConfirmDialogProps {
   busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  details?: React.ReactNode;
 }
 
 export function ConfirmDialog({
   isOpen,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   variant = 'danger',
   busy = false,
   onConfirm,
   onCancel,
+  details,
 }: ConfirmDialogProps) {
+  const { t } = useLanguage();
   if (!isOpen) return null;
+
+  const resolvedConfirm = confirmLabel || t('common.confirm');
+  const resolvedCancel = cancelLabel || t('common.cancel');
 
   const confirmBtnClasses =
     variant === 'danger'
       ? 'bg-red-600 hover:bg-red-700 text-white focus-visible:ring-red-500'
       : variant === 'warning'
         ? 'bg-amber-600 hover:bg-amber-700 text-white focus-visible:ring-amber-500'
-        : 'bg-[#0F2A4A] hover:bg-[#163861] text-white focus-visible:ring-teal-500';
+        : 'bg-[#17294B] hover:bg-[#20385F] text-white focus-visible:ring-[#009C91]';
 
   return (
     <div
@@ -49,7 +56,7 @@ export function ConfirmDialog({
                   ? 'bg-red-50 text-red-600 dark:bg-red-950/60 dark:text-red-400'
                   : variant === 'warning'
                     ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
-                    : 'bg-teal-50 text-[#0F9D8A] dark:bg-teal-950/60 dark:text-teal-400'
+                    : 'bg-teal-50 text-[#009C91] dark:bg-teal-950/60 dark:text-teal-400'
               }`}
             >
               <AlertTriangle className="h-5 w-5" strokeWidth={1.75} />
@@ -57,11 +64,11 @@ export function ConfirmDialog({
             <div>
               <h2
                 id="confirm-dialog-title"
-                className="text-base font-semibold text-slate-900 dark:text-slate-100"
+                className="text-base font-semibold text-[#17294B] dark:text-slate-100"
               >
                 {title}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#263449] dark:text-slate-400">
                 {message}
               </p>
             </div>
@@ -77,14 +84,16 @@ export function ConfirmDialog({
           </button>
         </div>
 
+        {details && <div className="mt-4">{details}</div>}
+
         <div className="mt-6 flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-[#263449] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
           >
-            {cancelLabel}
+            {resolvedCancel}
           </button>
           <button
             type="button"
@@ -92,7 +101,7 @@ export function ConfirmDialog({
             disabled={busy}
             className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 disabled:opacity-60 ${confirmBtnClasses}`}
           >
-            {busy ? 'Processing...' : confirmLabel}
+            {busy ? t('common.processing') : resolvedConfirm}
           </button>
         </div>
       </div>

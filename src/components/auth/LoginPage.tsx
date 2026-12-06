@@ -14,16 +14,23 @@ import {
   PackageCheck,
   FileCheck2,
   Terminal,
+  Languages,
+  Globe,
+  Phone,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useToast } from '@/src/context/ToastContext';
+import { useLanguage } from '@/src/context/LanguageContext';
+import { THODDOO_IDENTITY } from '@/src/i18n/translations';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { FIREBASE_PROJECT_ID } from '@/src/firebase/client';
+import firebaseConfig from '@/firebase-applet-config.json';
+import thoddooIslandBackdrop from '@/src/assets/images/thoddoo_island_backdrop_1796549703599.jpg';
 
 type AuthPanelMode = 'login' | 'forgot' | 'provisioning_help';
 
-const APP_VERSION = 'v2.0.0';
+const APP_VERSION = 'v2.1.0';
 
 export function LoginPage() {
   const {
@@ -42,6 +49,7 @@ export function LoginPage() {
   } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
+  const { language, toggleLanguage, t } = useLanguage();
 
   const [mode, setMode] = useState<AuthPanelMode>('login');
   const [email, setEmail] = useState('');
@@ -52,6 +60,10 @@ export function LoginPage() {
   const [resetSent, setResetSent] = useState(false);
   const [showProviderGuide, setShowProviderGuide] = useState(false);
   const [lockRemainingMs, setLockRemainingMs] = useState(0);
+
+  const googleSsoConfigured = Boolean(
+    (firebaseConfig as { oAuthClientId?: string }).oAuthClientId
+  );
 
   useEffect(() => {
     if (!configLoading && appConfig.initialized && mode === 'provisioning_help') {
@@ -87,7 +99,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await signIn(email, password);
-      showToast('Signed in', 'success', 'Welcome back to the council inventory workspace.');
+      showToast('Signed in', 'success', 'Welcome to the AA. Thoddoo Council inventory workspace.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to sign in.';
       if (msg === 'AUTH_EMAIL_PASSWORD_DISABLED') {
@@ -138,7 +150,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      showToast('Signed in', 'success', 'Welcome to the council inventory workspace.');
+      showToast('Signed in', 'success', 'Welcome to the AA. Thoddoo Council inventory workspace.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in with Google.');
     } finally {
@@ -147,111 +159,154 @@ export function LoginPage() {
   };
 
   const providerUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/providers`;
+  const displayCouncilName = appConfig.councilName || THODDOO_IDENTITY.englishName;
+  const displayEmail = appConfig.contactEmail || THODDOO_IDENTITY.email;
+  const displayPhone = appConfig.contactPhone || THODDOO_IDENTITY.phone;
+  const displayAddress = appConfig.address || THODDOO_IDENTITY.address;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F5F7FA] dark:bg-slate-950 lg:flex-row">
-      {/* Left 55%: Deep Navy Civic Identity Panel */}
-      <div className="relative flex flex-col justify-between overflow-hidden bg-[#0F2A4A] px-8 py-10 text-white lg:w-[55%] lg:px-16 lg:py-14">
-        <svg
+    <div className="flex min-h-screen flex-col bg-[#F4F7FB] text-[#263449] dark:bg-slate-950 dark:text-slate-100 lg:flex-row">
+      {/* Left 54%: Thoddoo Council Official Identity Panel */}
+      <div className="relative flex flex-col justify-between overflow-hidden bg-[#17294B] px-8 py-10 text-white lg:w-[54%] lg:px-14 lg:py-12">
+        {/* Subtle Thoddoo Island Aerial Backdrop + Deep Navy Scrim */}
+        <img
+          src={thoddooIslandBackdrop}
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <defs>
-            <pattern id="civic-geo" width="64" height="64" patternUnits="userSpaceOnUse">
-              <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#FFFFFF" strokeWidth="1" />
-              <path d="M 0 64 L 64 0" fill="none" stroke="#0F9D8A" strokeWidth="0.75" />
-              <circle cx="32" cy="32" r="2" fill="#FFFFFF" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#civic-geo)" />
-        </svg>
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#17294B]/95 via-[#17294B]/90 to-[#20385F]/95"
+        />
 
+        {/* Top Council Emblem & Bilingual Name */}
         <div className="relative z-10 flex items-center gap-4">
           <CouncilEmblem
             logoDataUrl={appConfig.logoDataUrl}
-            councilName={appConfig.councilName}
+            councilName={displayCouncilName}
             size="lg"
           />
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#0F9D8A]">
-              Maldives Local Council Supply &amp; Asset Portal
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#009C91]">
+              {t('login.portalTag')}
             </p>
             <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              {appConfig.councilName}
+              {displayCouncilName}
             </h1>
+            <p className="font-thaana mt-0.5 text-sm font-medium text-slate-200" dir="rtl">
+              {THODDOO_IDENTITY.dhivehiName}
+            </p>
           </div>
         </div>
 
+        {/* Center Narrative & Core Governance Pillars */}
         <div className="relative z-10 my-10 max-w-xl lg:my-0">
-          <div className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-slate-200">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#0F9D8A]" />
-            CivicStore Enterprise Registry
+          <div className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-slate-100">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#009C91]" />
+            {THODDOO_IDENTITY.website}
           </div>
-          <h2 className="mt-5 text-balance text-3xl font-semibold leading-tight tracking-tight text-white lg:text-4xl">
-            Transparent council stock control, procurement &amp; audit governance.
+
+          <h2 className="mt-5 text-balance text-2xl font-semibold leading-snug tracking-tight text-white sm:text-3xl lg:text-4xl">
+            {t('login.systemHeading')}
           </h2>
-          <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Centralized inventory management engineered for Maldives council departments, stores
-            custodians, finance officers, and executive oversight.
+          <p className="mt-3.5 text-sm leading-relaxed text-slate-300 sm:text-base">
+            {t('login.systemDesc')}
           </p>
 
-          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-[#0F9D8A]">
-                <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-xl border border-white/12 bg-[#20385F]/75 p-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#009C91]/20 text-[#5EEAD4]">
+                <PackageCheck className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <p className="mt-3 text-sm font-semibold text-white">Role-Based Access</p>
+              <p className="mt-3 text-sm font-semibold text-white">
+                {t('login.highlight1Title')}
+              </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Server-verified permissions and valuation visibility enforced per council rank.
+                {t('login.highlight1Desc')}
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-[#0F9D8A]">
-                <PackageCheck className="h-5 w-5" strokeWidth={1.75} />
+            <div className="rounded-xl border border-white/12 bg-[#20385F]/75 p-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#009C91]/20 text-[#5EEAD4]">
+                <FileCheck2 className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <p className="mt-3 text-sm font-semibold text-white">Verified Stock &amp; POs</p>
+              <p className="mt-3 text-sm font-semibold text-white">
+                {t('login.highlight2Title')}
+              </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Atomic stock ledger updates, PO document tracking, and dual-custody issuances.
+                {t('login.highlight2Desc')}
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-[#0F9D8A]">
-                <FileCheck2 className="h-5 w-5" strokeWidth={1.75} />
+            <div className="rounded-xl border border-white/12 bg-[#20385F]/75 p-4">
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#009C91]/20 text-[#5EEAD4]">
+                <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
               </div>
-              <p className="mt-3 text-sm font-semibold text-white">Immutable Trail</p>
+              <p className="mt-3 text-sm font-semibold text-white">
+                {t('login.highlight3Title')}
+              </p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Zero-deletion records, Maldivian time (UTC+5), and 30-minute inactivity lock.
+                {t('login.highlight3Desc')}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="relative z-10 border-t border-white/10 pt-5 text-xs text-slate-400">
-          {appConfig.councilSubtitle || 'Local Council Stock & Inventory Management Office'}
+        {/* Bottom Official Address & Website Strip */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-5 text-xs text-slate-300">
+          <div className="space-y-0.5">
+            <p className="font-medium text-white">
+              {language === 'dv' ? THODDOO_IDENTITY.addressDv : displayAddress}
+            </p>
+            <p className="ltr-preserve flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+              <span>{displayEmail}</span>
+              <span className="inline-flex items-center gap-1">
+                <Phone className="h-3 w-3 text-[#009C91]" strokeWidth={1.75} />
+                {displayPhone}
+              </span>
+            </p>
+          </div>
+          <a
+            href={THODDOO_IDENTITY.websiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="ltr-preserve inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
+            {THODDOO_IDENTITY.website}
+          </a>
         </div>
       </div>
 
-      {/* Right 45%: Clean White Card Form Panel */}
-      <div className="relative flex flex-1 flex-col justify-between px-6 py-8 sm:px-10 lg:w-[45%] lg:px-14">
-        <div className="flex items-center justify-end">
+      {/* Right 46%: Clean White Login Card */}
+      <div className="relative flex flex-1 flex-col justify-between px-6 py-8 sm:px-10 lg:w-[46%] lg:px-14">
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            aria-label="Switch language"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#263449] shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Languages className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
+            {language === 'en' ? t('lang.switchToDv') : t('lang.switchToEn')}
+          </button>
+
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-[#263449] shadow-xs hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             {theme === 'dark' ? (
               <>
                 <Sun className="h-3.5 w-3.5 text-amber-400" strokeWidth={1.75} />
-                Light Mode
+                {t('common.lightMode')}
               </>
             ) : (
               <>
-                <Moon className="h-3.5 w-3.5 text-slate-600" strokeWidth={1.75} />
-                Dark Mode
+                <Moon className="h-3.5 w-3.5 text-[#718096]" strokeWidth={1.75} />
+                {t('common.darkMode')}
               </>
             )}
           </button>
@@ -293,7 +348,7 @@ export function LoginPage() {
                       setSubmitting(false);
                     }
                   }}
-                  className="rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                  className="rounded-lg bg-[#17294B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
                 >
                   {submitting ? 'Verifying...' : 'Retry Access Check'}
                 </button>
@@ -318,7 +373,7 @@ export function LoginPage() {
               <div>
                 <p className="font-medium leading-relaxed">{errorMsg}</p>
                 {lockRemainingMs > 0 && (
-                  <p className="mt-1 font-mono text-xs font-semibold text-red-700 dark:text-red-300">
+                  <p className="ltr-preserve mt-1 font-mono text-xs font-semibold text-red-700 dark:text-red-300">
                     Lockout timer: {formatCountdown(lockRemainingMs)}
                   </p>
                 )}
@@ -327,11 +382,11 @@ export function LoginPage() {
           )}
 
           {showProviderGuide && (
-            <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-slate-800 dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-slate-200">
-              <p className="font-semibold text-[#0F2A4A] dark:text-teal-300">
+            <div className="mb-6 rounded-xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-[#263449] dark:border-teal-900/60 dark:bg-teal-950/40 dark:text-slate-200">
+              <p className="font-semibold text-[#17294B] dark:text-teal-300">
                 Action Required: Enable Email/Password Sign-In
               </p>
-              <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <ol className="mt-2 list-decimal space-y-1 ps-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                 <li>Open your Firebase Authentication Sign-in Providers console.</li>
                 <li>Click <strong>Email/Password</strong>, toggle <strong>Enable</strong> on, and click <strong>Save</strong>.</li>
                 <li>Return here and submit the form again.</li>
@@ -340,7 +395,7 @@ export function LoginPage() {
                 href={providerUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F9D8A] underline underline-offset-2 hover:text-[#0D8777]"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#009C91] underline underline-offset-2 hover:text-[#008279]"
               >
                 Open Firebase Authentication Providers
                 <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -349,57 +404,57 @@ export function LoginPage() {
           )}
 
           {configLoading ? (
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="h-6 w-48 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
               <div className="h-4 w-64 animate-pulse rounded bg-slate-100 dark:bg-slate-800/60" />
               <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
               <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
             </div>
           ) : mode === 'provisioning_help' ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
               <button
                 type="button"
                 onClick={() => setMode('login')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F9D8A] hover:text-[#0D8777]"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#009C91] hover:text-[#008279]"
               >
-                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Back to Sign In
+                <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" strokeWidth={1.75} />
+                {t('login.backToLogin')}
               </button>
 
-              <div className="mt-4 flex items-center gap-2 text-[#0F2A4A] dark:text-teal-300">
+              <div className="mt-4 flex items-center gap-2 text-[#17294B] dark:text-teal-300">
                 <Terminal className="h-4 w-4" strokeWidth={1.75} />
                 <span className="text-xs font-semibold uppercase tracking-wider">
                   Trusted Initial Setup
                 </span>
               </div>
-              <h3 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">
+              <h3 className="mt-2 text-xl font-semibold text-[#17294B] dark:text-slate-100">
                 Server-Side Administrator Provisioning
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-2 text-sm leading-relaxed text-[#718096] dark:text-slate-400">
                 For security, public first-administrator self-registration in the browser is
                 disabled. The founding System Administrator must be provisioned via a trusted
                 server-side process:
               </p>
-              <ol className="mt-4 list-decimal space-y-2.5 pl-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <ol className="mt-4 list-decimal space-y-2.5 ps-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                 <li>
                   <strong>Option A (Admin CLI Script):</strong> Run{' '}
-                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                  <code className="ltr-preserve rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
                     node scripts/provision-admin.mjs
                   </code>{' '}
                   using a Firebase Admin service account to create the administrator account, set
                   the{' '}
-                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                  <code className="ltr-preserve rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
                     role: administrator
                   </code>{' '}
                   custom claim, and lock{' '}
-                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                  <code className="ltr-preserve rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
                     system/bootstrap
                   </code>
                   .
                 </li>
                 <li>
                   <strong>Option B (Cloud Function):</strong> Deploy the{' '}
-                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                  <code className="ltr-preserve rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
                     bootstrapInitialAdmin
                   </code>{' '}
                   function with a secret bootstrap token and invoke it once.
@@ -408,7 +463,7 @@ export function LoginPage() {
               </ol>
             </div>
           ) : mode === 'forgot' ? (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
               <button
                 type="button"
                 onClick={() => {
@@ -416,24 +471,24 @@ export function LoginPage() {
                   setErrorMsg(null);
                   setResetSent(false);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F9D8A] hover:text-[#0D8777]"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#009C91] hover:text-[#008279]"
               >
-                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Back to Sign In
+                <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" strokeWidth={1.75} />
+                {t('login.backToLogin')}
               </button>
 
-              <h3 className="mt-4 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                Reset Password
+              <h3 className="mt-4 text-2xl font-semibold text-[#17294B] dark:text-slate-100">
+                {t('login.resetTitle')}
               </h3>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                Enter your registered staff email address to receive a password reset link.
+              <p className="mt-1.5 text-sm text-[#718096] dark:text-slate-400">
+                {t('login.resetDesc')}
               </p>
 
               {resetSent && (
                 <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-200">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" strokeWidth={1.75} />
                   <p>
-                    If an account exists for <strong>{email}</strong>, a password reset email has
+                    If an account exists for <strong className="ltr-preserve">{email}</strong>, a password reset email has
                     been dispatched.
                   </p>
                 </div>
@@ -443,36 +498,37 @@ export function LoginPage() {
                 <div>
                   <label
                     htmlFor="reset-email"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#263449] dark:text-slate-300"
                   >
-                    Official Email Address
+                    {t('login.emailLabel')}
                   </label>
                   <div className="relative mt-1.5">
-                    <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
+                    <Mail className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
                     <input
                       id="reset-email"
                       type="email"
                       required
+                      dir="ltr"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@council.gov.mv"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="staff@thoddoo.gov.mv"
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 ps-9 pe-3 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none focus:ring-2 focus:ring-[#009C91]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
                 </div>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-lg bg-[#0F2A4A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                  className="w-full rounded-lg bg-[#17294B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
                 >
-                  {submitting ? 'Sending Reset Link...' : 'Send Password Reset Link'}
+                  {submitting ? t('login.sendingReset') : t('login.sendReset')}
                 </button>
               </form>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
               {!appConfig.initialized && (
-                <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                   <p className="font-semibold">Workspace Initialization Pending</p>
                   <p className="mt-1 leading-relaxed">
                     First administrator setup is restricted to server-side provisioning to prevent
@@ -481,39 +537,50 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setMode('provisioning_help')}
-                    className="mt-2 font-semibold text-[#0F2A4A] underline underline-offset-2 dark:text-teal-300"
+                    className="mt-2 font-semibold text-[#17294B] underline underline-offset-2 dark:text-teal-300"
                   >
                     View Administrator Provisioning Instructions
                   </button>
                 </div>
               )}
 
-              <h3 className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                Sign in to your account
-              </h3>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                Enter your official council credentials to access the inventory workspace.
-              </p>
+              <div className="mb-5 flex items-center gap-3">
+                <CouncilEmblem
+                  logoDataUrl={appConfig.logoDataUrl}
+                  councilName={displayCouncilName}
+                  variant="light"
+                  size="sm"
+                />
+                <div>
+                  <h3 className="text-xl font-semibold text-[#17294B] dark:text-slate-100 sm:text-2xl">
+                    {t('login.cardTitle')}
+                  </h3>
+                  <p className="text-xs text-[#718096] dark:text-slate-400">
+                    {t('login.cardSubtitle')}
+                  </p>
+                </div>
+              </div>
 
-              <form onSubmit={handleLogin} className="mt-6 space-y-4">
+              <form onSubmit={handleLogin} className="space-y-4">
                 <div>
                   <label
                     htmlFor="login-email"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-semibold text-[#263449] dark:text-slate-300"
                   >
-                    Email Address
+                    {t('login.emailLabel')}
                   </label>
                   <div className="relative mt-1.5">
-                    <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
+                    <Mail className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
                     <input
                       id="login-email"
                       type="email"
                       required
+                      dir="ltr"
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@council.gov.mv"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="staff@thoddoo.gov.mv"
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 ps-9 pe-3 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none focus:ring-2 focus:ring-[#009C91]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -522,9 +589,9 @@ export function LoginPage() {
                   <div className="flex items-center justify-between">
                     <label
                       htmlFor="login-password"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      className="block text-xs font-semibold text-[#263449] dark:text-slate-300"
                     >
-                      Password
+                      {t('login.passwordLabel')}
                     </label>
                     <button
                       type="button"
@@ -532,28 +599,29 @@ export function LoginPage() {
                         setMode('forgot');
                         setErrorMsg(null);
                       }}
-                      className="text-xs font-medium text-[#0F9D8A] hover:text-[#0D8777]"
+                      className="text-xs font-medium text-[#009C91] hover:text-[#008279]"
                     >
-                      Forgot password?
+                      {t('login.forgotPassword')}
                     </button>
                   </div>
                   <div className="relative mt-1.5">
-                    <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
+                    <Lock className="pointer-events-none absolute start-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
                     <input
                       id="login-password"
                       type={showPassword ? 'text' : 'password'}
                       required
+                      dir="ltr"
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter your password"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-10 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder={t('login.passwordPlaceholder')}
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 ps-9 pe-10 text-sm text-[#263449] focus:border-[#009C91] focus:outline-none focus:ring-2 focus:ring-[#009C91]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                      className="absolute end-3 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                     >
                       {showPassword ? (
                         <EyeOff className="h-4 w-4" strokeWidth={1.75} />
@@ -567,38 +635,46 @@ export function LoginPage() {
                 <button
                   type="submit"
                   disabled={submitting || lockRemainingMs > 0}
-                  className="mt-2 w-full rounded-lg bg-[#0F2A4A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#163861] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="mt-2 w-full rounded-lg bg-[#17294B] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#20385F] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {lockRemainingMs > 0
                     ? `Account Locked (${formatCountdown(lockRemainingMs)})`
                     : submitting
-                      ? 'Signing In...'
-                      : 'Sign In'}
+                      ? t('login.signingIn')
+                      : t('login.signInButton')}
                 </button>
               </form>
 
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-                <span className="text-xs font-medium text-slate-400">or continue with</span>
-                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-              </div>
+              {googleSsoConfigured && (
+                <>
+                  <div className="my-5 flex items-center gap-3">
+                    <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                    <span className="text-xs font-medium text-[#718096]">
+                      {t('login.orContinue')}
+                    </span>
+                    <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+                  </div>
 
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleGoogleSignIn}
-                className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
-              >
-                <GoogleMark />
-                Sign In with Google
-              </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleGoogleSignIn}
+                    className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-[#263449] hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <GoogleMark />
+                    {t('login.googleSignIn')}
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
 
-        <footer className="mx-auto flex w-full max-w-md items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          <span>CivicStore {APP_VERSION}</span>
-          <span>Authorised council officers only</span>
+        <footer className="mx-auto flex w-full max-w-md flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-[#718096] dark:border-slate-800 dark:text-slate-400">
+          <span className="ltr-preserve">
+            {displayCouncilName} · {APP_VERSION}
+          </span>
+          <span>{t('login.authorizedOnly')}</span>
         </footer>
       </div>
     </div>

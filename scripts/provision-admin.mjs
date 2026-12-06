@@ -92,7 +92,7 @@ async function main() {
     ).trim();
     const councilName = (
       args.council ||
-      (await rl.question('Council Name (e.g. Thoddoo Island Council): '))
+      (await rl.question('Council Name (e.g. AA. Thoddoo Council): '))
     ).trim();
 
     if (!email || !email.includes('@')) {
@@ -188,7 +188,7 @@ async function main() {
       db.collection('appConfig').doc('public'),
       {
         initialized: true,
-        councilName: councilName || 'Local Council',
+        councilName: councilName || 'AA. Thoddoo Council',
         councilSubtitle: 'Council Inventory & Supply Management',
         currencySymbol: 'MVR',
         currencyPosition: 'before',

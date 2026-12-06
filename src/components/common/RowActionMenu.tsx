@@ -59,14 +59,14 @@ export function RowActionMenu({ items, ariaLabel = 'Row actions' }: RowActionMen
       {open && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-0 z-30 mt-1 w-48 origin-top-right rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          className="absolute end-0 z-30 mt-1 w-48 origin-top-right rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
           {visibleItems.map((item) => {
             const toneClass =
               item.tone === 'danger'
                 ? 'text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50'
                 : item.tone === 'accent'
-                  ? 'text-[#0F9D8A] hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950/40'
+                  ? 'text-[#009C91] hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-950/40'
                   : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800';
             return (
               <button
@@ -77,7 +77,7 @@ export function RowActionMenu({ items, ariaLabel = 'Row actions' }: RowActionMen
                   setOpen(false);
                   item.onClick();
                 }}
-                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
               >
                 {item.icon && <span className="shrink-0">{item.icon}</span>}
                 <span className="truncate">{item.label}</span>

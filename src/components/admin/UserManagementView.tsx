@@ -380,7 +380,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-slate-700 dark:border-teal-900/60 dark:bg-teal-950/35 dark:text-slate-300">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0F9D8A]" strokeWidth={1.75} />
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#009C91]" strokeWidth={1.75} />
         <p>
           <strong>Role &amp; Claim Governance:</strong> When Cloud Functions are deployed, role and deactivation changes automatically update Firebase Auth Custom Claims and revoke active refresh tokens immediately. Self-role modification and permanent deletion are disabled.
         </p>
@@ -401,7 +401,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
           >
             <UserPlus className="h-4 w-4" strokeWidth={1.75} />
             Add Staff Account
@@ -492,7 +492,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                         <td className="px-6 py-3.5 font-medium text-slate-900 dark:text-slate-100">
                           {u.fullName}
                           {isSelf && (
-                            <span className="ml-2 text-[11px] font-normal text-[#0F9D8A]">
+                            <span className="ml-2 text-[11px] font-normal text-[#009C91]">
                               (You)
                             </span>
                           )}
@@ -584,7 +584,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
               type="submit"
               form="user-account-form"
               disabled={savingUser}
-              className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               {savingUser ? 'Saving...' : editingUser ? 'Save Account' : 'Create Account'}
             </button>
@@ -613,7 +613,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
 
@@ -628,7 +628,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Used as the staff member&apos;s sign-in username
@@ -644,7 +644,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                       minLength={8}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Minimum 8 characters
@@ -668,7 +668,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                   value={role}
                   disabled={isEditingSelf}
                   onChange={(e) => setRole(e.target.value as RoleId)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {DEFAULT_ROLES.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -690,7 +690,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                 <select
                   value={departmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {departments.map((d) => (
                     <option key={d.id} value={d.id}>

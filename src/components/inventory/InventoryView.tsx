@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Plus,
   Upload,
@@ -31,6 +31,7 @@ interface InventoryViewProps {
   categories: MasterLookup[];
   locations: MasterLookup[];
   loading: boolean;
+  initialStatusFilter?: string;
   onViewItem: (itemId: string) => void;
   onAddItem: () => void;
   onEditItem: (item: ItemWithCost) => void;
@@ -43,6 +44,7 @@ export function InventoryView({
   categories,
   locations,
   loading,
+  initialStatusFilter = 'all',
   onViewItem,
   onAddItem,
   onEditItem,
@@ -63,11 +65,16 @@ export function InventoryView({
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(initialStatusFilter);
   const [sortField, setSortField] = useState<SortField>('itemCode');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setStatusFilter(initialStatusFilter || 'all');
+    setPage(1);
+  }, [initialStatusFilter]);
 
   const [visibleCols, setVisibleCols] = useState<Record<string, boolean>>({
     category: true,
@@ -213,10 +220,10 @@ export function InventoryView({
       {/* Header Strip */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+          <h2 className="erp-section-title">
             {showArchived ? 'Archived Inventory Catalogue' : 'Council Stock Catalogue'}
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="erp-caption mt-0.5">
             {filtered.length} item{filtered.length === 1 ? '' : 's'} shown
             {statusCounts.under_five > 0 && !showArchived
               ? ` · ${statusCounts.under_five} item${statusCounts.under_five === 1 ? '' : 's'} under 5 units highlighted`
@@ -230,15 +237,15 @@ export function InventoryView({
             <button
               type="button"
               onClick={onOpenCsvImport}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-[#263449] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              <Upload className="h-3.5 w-3.5 text-slate-500" strokeWidth={1.75} />
+              <Upload className="h-3.5 w-3.5 text-[#718096]" strokeWidth={1.75} />
               Import CSV
             </button>
             <button
               type="button"
               onClick={onAddItem}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
             >
               <Plus className="h-4 w-4" strokeWidth={1.75} />
               Add Item
@@ -285,7 +292,7 @@ export function InventoryView({
                   setPage(1);
                 }}
                 aria-label="Filter by category"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-[#263449] focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <option value="all">All Categories</option>
                 {categories.map((c) => (
@@ -302,7 +309,7 @@ export function InventoryView({
                   setPage(1);
                 }}
                 aria-label="Filter by location"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-medium text-[#263449] focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <option value="all">All Locations</option>
                 {locations.map((l) => (
@@ -327,10 +334,10 @@ export function InventoryView({
         ) : paginated.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
             <PackageOpen className="h-10 w-10 text-slate-300 dark:text-slate-600" strokeWidth={1.5} />
-            <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="mt-3 text-sm font-semibold text-[#17294B] dark:text-slate-100">
               No inventory items match your criteria
             </h3>
-            <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 max-w-sm text-xs text-[#718096] dark:text-slate-400">
               {items.length === 0
                 ? 'Start by adding your first council stock item or importing a CSV catalogue.'
                 : 'Try adjusting your search query, category, location, or status filter.'}
@@ -339,7 +346,7 @@ export function InventoryView({
               <button
                 type="button"
                 onClick={onAddItem}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
               >
                 <Plus className="h-4 w-4" strokeWidth={1.75} />
                 Add First Item
@@ -349,28 +356,28 @@ export function InventoryView({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+              <table className="w-full text-start text-xs">
+                <thead className="sticky top-0 z-10 border-b border-slate-200 bg-[#F4F7FB] text-[11px] uppercase tracking-wider text-[#718096] dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
                   <tr>
                     <SortTh label="Code" field="itemCode" active={sortField} onSort={toggleSort} />
                     <SortTh label="Item Name" field="name" active={sortField} onSort={toggleSort} />
                     {visibleCols.category && (
                       <SortTh label="Category" field="categoryName" active={sortField} onSort={toggleSort} />
                     )}
-                    {visibleCols.unit && <th className="px-4 py-3 font-semibold">Unit</th>}
-                    <SortTh label="Qty" field="currentQty" active={sortField} onSort={toggleSort} align="right" />
+                    {visibleCols.unit && <th className="px-4 py-3 text-start font-semibold">Unit</th>}
+                    <SortTh label="Qty" field="currentQty" active={sortField} onSort={toggleSort} align="end" />
                     {visibleCols.reorder && (
-                      <th className="px-4 py-3 text-right font-semibold">Reorder</th>
+                      <th className="px-4 py-3 text-end font-semibold">Reorder</th>
                     )}
-                    {visibleCols.location && <th className="px-4 py-3 font-semibold">Location</th>}
+                    {visibleCols.location && <th className="px-4 py-3 text-start font-semibold">Location</th>}
                     {canViewCosts && visibleCols.unitCost && (
-                      <SortTh label="Unit Cost" field="unitCost" active={sortField} onSort={toggleSort} align="right" />
+                      <SortTh label="Unit Cost" field="unitCost" active={sortField} onSort={toggleSort} align="end" />
                     )}
-                    {visibleCols.status && <th className="px-4 py-3 font-semibold">Status</th>}
+                    {visibleCols.status && <th className="px-4 py-3 text-start font-semibold">Status</th>}
                     {visibleCols.updatedAt && (
                       <SortTh label="Updated" field="updatedAt" active={sortField} onSort={toggleSort} />
                     )}
-                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                    <th className="px-4 py-3 text-end font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -381,61 +388,53 @@ export function InventoryView({
                     const underFive = isLowStockUnderFive(item.currentQty, item.isArchived);
                     const isZero = !item.isArchived && item.currentQty <= 0;
                     const rowAccent = isZero
-                      ? 'bg-red-50/50 hover:bg-red-50 dark:bg-red-950/20 dark:hover:bg-red-950/35'
+                      ? 'bg-red-50/45 hover:bg-red-50/80 dark:bg-red-950/20 dark:hover:bg-red-950/35'
                       : underFive
-                        ? 'bg-amber-50/55 hover:bg-amber-50 dark:bg-amber-950/20 dark:hover:bg-amber-950/35'
+                        ? 'bg-amber-50/45 hover:bg-amber-50/80 dark:bg-amber-950/20 dark:hover:bg-amber-950/35'
                         : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40';
 
                     return (
                       <tr key={item.id} className={rowAccent}>
-                        <td
-                          className={`whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#0F2A4A] dark:text-[#0F9D8A] ${
-                            isZero
-                              ? 'border-l-3 border-l-red-600'
-                              : underFive
-                                ? 'border-l-3 border-l-amber-500'
-                                : ''
-                          }`}
-                        >
+                        <td className="ltr-preserve whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#17294B] dark:text-[#009C91]">
                           {item.itemCode}
                         </td>
                         <td className="px-4 py-3.5">
                           <button
                             type="button"
                             onClick={() => onViewItem(item.id)}
-                            className="text-left font-medium text-slate-900 hover:text-[#0F9D8A] hover:underline dark:text-slate-100"
+                            className="text-start font-medium text-[#17294B] hover:text-[#009C91] hover:underline dark:text-slate-100"
                           >
                             {item.name}
                           </button>
                           {item.poNumber && (
-                            <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="ltr-preserve mt-0.5 font-mono text-[11px] text-[#718096] dark:text-slate-400">
                               PO: {item.poNumber}
                             </p>
                           )}
                         </td>
                         {visibleCols.category && (
-                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 dark:text-slate-300">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-[#263449] dark:text-slate-300">
                             {item.categoryName}
                           </td>
                         )}
                         {visibleCols.unit && (
-                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 dark:text-slate-300">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-[#263449] dark:text-slate-300">
                             {item.unitName}
                           </td>
                         )}
                         <td
-                          className={`tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-mono font-semibold ${
+                          className={`ltr-preserve tabular-nums whitespace-nowrap px-4 py-3.5 text-end font-mono font-semibold ${
                             isZero
                               ? 'text-red-700 dark:text-red-400'
                               : underFive
                                 ? 'text-amber-700 dark:text-amber-300'
-                                : 'text-slate-900 dark:text-slate-100'
+                                : 'text-[#17294B] dark:text-slate-100'
                           }`}
                         >
                           <span>{item.currentQty}</span>
                           {underFive && (
                             <span
-                              className={`ml-1.5 inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
+                              className={`ms-1.5 inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${
                                 isZero
                                   ? 'border-red-200 bg-red-100 text-red-700 dark:border-red-900 dark:bg-red-950/70 dark:text-red-300'
                                   : 'border-amber-200 bg-amber-100 text-amber-800 dark:border-amber-900 dark:bg-amber-950/70 dark:text-amber-300'
@@ -446,17 +445,17 @@ export function InventoryView({
                           )}
                         </td>
                         {visibleCols.reorder && (
-                          <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-mono text-slate-500 dark:text-slate-400">
+                          <td className="ltr-preserve tabular-nums whitespace-nowrap px-4 py-3.5 text-end font-mono text-[#718096] dark:text-slate-400">
                             {item.reorderLevel}
                           </td>
                         )}
                         {visibleCols.location && (
-                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-600 dark:text-slate-300">
+                          <td className="whitespace-nowrap px-4 py-3.5 text-[#263449] dark:text-slate-300">
                             {item.locationName}
                           </td>
                         )}
                         {canViewCosts && visibleCols.unitCost && (
-                          <td className="tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-mono text-slate-800 dark:text-slate-200">
+                          <td className="ltr-preserve tabular-nums whitespace-nowrap px-4 py-3.5 text-end font-mono text-[#263449] dark:text-slate-200">
                             {formatCurrency(
                               item.unitCost ?? 0,
                               appConfig.currencySymbol,
@@ -470,11 +469,11 @@ export function InventoryView({
                           </td>
                         )}
                         {visibleCols.updatedAt && (
-                          <td className="tabular-nums whitespace-nowrap px-4 py-3.5 font-mono text-slate-500 dark:text-slate-400">
-                            {formatDate(item.updatedAt)}
+                          <td className="ltr-preserve tabular-nums whitespace-nowrap px-4 py-3.5 font-mono text-[#718096] dark:text-slate-400">
+                            {formatDate(item.updatedAt, appConfig.dateFormat, appConfig.timeZone)}
                           </td>
                         )}
-                        <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                        <td className="whitespace-nowrap px-4 py-3.5 text-end">
                           <RowActionMenu
                             ariaLabel={`Actions for ${item.name}`}
                             items={[
@@ -529,21 +528,21 @@ function SortTh({
   field,
   active,
   onSort,
-  align = 'left',
+  align = 'start',
 }: {
   label: string;
   field: SortField;
   active: SortField;
   onSort: (f: SortField) => void;
-  align?: 'left' | 'right';
+  align?: 'start' | 'end';
 }) {
   return (
-    <th className={`px-4 py-3 font-semibold ${align === 'right' ? 'text-right' : 'text-left'}`}>
+    <th className={`px-4 py-3 font-semibold ${align === 'end' ? 'text-end' : 'text-start'}`}>
       <button
         type="button"
         onClick={() => onSort(field)}
-        className={`inline-flex items-center gap-1 uppercase hover:text-slate-900 dark:hover:text-white ${
-          active === field ? 'text-[#0F2A4A] dark:text-[#0F9D8A]' : ''
+        className={`inline-flex items-center gap-1 uppercase hover:text-[#17294B] dark:hover:text-white ${
+          active === field ? 'text-[#17294B] dark:text-[#009C91]' : ''
         }`}
       >
         {label}

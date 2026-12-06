@@ -111,11 +111,11 @@ interface AuthContextValue {
 
 export const DEFAULT_CONFIG: AppPublicConfig = {
   initialized: false,
-  councilName: 'Local Council Office',
-  councilSubtitle: 'Stock & Inventory Management Office',
-  address: 'Republic of Maldives',
-  contactEmail: '',
-  contactPhone: '',
+  councilName: 'AA. Thoddoo Council',
+  councilSubtitle: 'Inventory & Asset Management Office',
+  address: 'Thoddoo Council Building, Orchid Magu, Thoddoo.',
+  contactEmail: 'info@thoddoo.gov.mv',
+  contactPhone: '6660537',
   currencySymbol: 'MVR',
   currencyPosition: 'before',
   dateFormat: 'DD MMM YYYY',
@@ -127,6 +127,21 @@ export const DEFAULT_CONFIG: AppPublicConfig = {
     requireExecutiveForHighValue: true,
   },
 };
+
+const LEGACY_COUNCIL_NAMES = new Set([
+  'north harbor local council',
+  'north harbor',
+  'maldives island council',
+  'local council',
+]);
+
+export function normalizeCouncilName(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed || LEGACY_COUNCIL_NAMES.has(trimmed.toLowerCase())) {
+    return DEFAULT_CONFIG.councilName;
+  }
+  return trimmed;
+}
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -147,6 +162,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const initialResolvedRef = useRef<boolean>(false);
   const authFlowBusyRef = useRef<boolean>(false);
 
+  const rawCouncilNameRef = useRef<string>('');
+  const migratedLegacyCouncilRef = useRef<boolean>(false);
+
   // Listen to public appConfig (non-PII branding, Maldives defaults & initialized state)
   useEffect(() => {
     const ref = doc(db, 'appConfig', 'public');
@@ -155,9 +173,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       (snap) => {
         if (snap.exists()) {
           const data = snap.data() as Partial<AppPublicConfig>;
+          rawCouncilNameRef.current = (data.councilName || '').trim();
           setAppConfig({
             ...DEFAULT_CONFIG,
             ...data,
+            councilName: normalizeCouncilName(data.councilName),
             approvalWorkflow: {
               requireDepartmentApproval:
                 data.approvalWorkflow?.requireDepartmentApproval ??
@@ -168,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             },
           });
         } else {
+          rawCouncilNameRef.current = '';
           setAppConfig(DEFAULT_CONFIG);
         }
         setConfigLoading(false);
@@ -179,6 +200,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     );
     return () => unsub();
   }, []);
+
+  // Automatically migrate legacy stored councilName (e.g. "North Harbor Local Council") in Firestore when an admin signs in
+  useEffect(() => {
+    if (migratedLegacyCouncilRef.current) return;
+    if (userProfile?.role !== 'administrator') return;
+    const raw = rawCouncilNameRef.current;
+    if (!raw || !LEGACY_COUNCIL_NAMES.has(raw.toLowerCase())) return;
+    migratedLegacyCouncilRef.current = true;
+    void updateDoc(doc(db, 'appConfig', 'public'), {
+      councilName: DEFAULT_CONFIG.councilName,
+      updatedAt: serverTimestamp(),
+    }).catch((err) => {
+      console.warn('Unable to persist legacy councilName migration:', err);
+    });
+  }, [userProfile?.role, appConfig.councilName]);
 
   const logout = useCallback(async (reason?: string) => {
     setInactivitySecondsLeft(null);

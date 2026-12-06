@@ -364,15 +364,15 @@ export function exportReportToPdf(opts: PdfReportOptions): void {
   const df = opts.dateFormat || 'DD MMM YYYY';
 
   // Top Header Band
-  pdf.setFillColor(15, 42, 74); // #0F2A4A Navy
+  pdf.setFillColor(23, 41, 75); // #17294B Navy
   pdf.rect(0, 0, pageWidth, 24, 'F');
-  pdf.setFillColor(15, 157, 138); // #0F9D8A Teal accent rule
+  pdf.setFillColor(0, 156, 145); // #009C91 Teal accent rule
   pdf.rect(0, 24, pageWidth, 1.5, 'F');
 
   pdf.setTextColor(255, 255, 255);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(13);
-  pdf.text(opts.councilName || 'Local Council Office', 14, 10);
+  pdf.text(opts.councilName || 'AA. Thoddoo Council', 14, 10);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(9);
@@ -389,7 +389,7 @@ export function exportReportToPdf(opts: PdfReportOptions): void {
   });
 
   let cursorY = 31;
-  pdf.setTextColor(30, 41, 59);
+  pdf.setTextColor(38, 52, 73);
   if (opts.subtitle) {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(10);
@@ -406,7 +406,7 @@ export function exportReportToPdf(opts: PdfReportOptions): void {
   if (opts.summaryLines && opts.summaryLines.length > 0) {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.5);
-    pdf.setTextColor(15, 42, 74);
+    pdf.setTextColor(23, 41, 75);
     pdf.text(opts.summaryLines.join('   |   '), 14, cursorY);
     cursorY += 5;
   }

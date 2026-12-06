@@ -208,7 +208,7 @@ export function PermissionsMatrixView({ roles }: PermissionsMatrixViewProps) {
       <div className="erp-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0F2A4A] text-white">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#17294B] text-white">
               <Shield className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div>
@@ -234,7 +234,7 @@ export function PermissionsMatrixView({ roles }: PermissionsMatrixViewProps) {
               type="button"
               disabled={!draftPerms || saving || isLockedAdmin}
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F] disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" strokeWidth={1.75} />
               {saving ? 'Saving...' : 'Save Role Changes'}
@@ -251,7 +251,7 @@ export function PermissionsMatrixView({ roles }: PermissionsMatrixViewProps) {
               onClick={() => handleSelectRole(role.id)}
               className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold ${
                 currentRole.id === role.id
-                  ? 'bg-[#0F2A4A] text-white dark:bg-[#0F9D8A]'
+                  ? 'bg-[#17294B] text-white dark:bg-[#009C91]'
                   : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
               }`}
             >
@@ -305,7 +305,7 @@ export function PermissionsMatrixView({ roles }: PermissionsMatrixViewProps) {
                               key={act.key}
                               className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium ${
                                 checked
-                                  ? 'border-teal-200 bg-teal-50/70 text-[#0F2A4A] dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-200'
+                                  ? 'border-teal-200 bg-teal-50/70 text-[#17294B] dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-200'
                                   : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-400'
                               } ${isLockedAdmin ? 'cursor-not-allowed opacity-75' : 'cursor-pointer'}`}
                             >
@@ -314,7 +314,7 @@ export function PermissionsMatrixView({ roles }: PermissionsMatrixViewProps) {
                                 disabled={isLockedAdmin}
                                 checked={checked}
                                 onChange={() => togglePerm(row.module, act.key)}
-                                className="h-3.5 w-3.5 rounded border-slate-300 text-[#0F9D8A] focus:ring-[#0F9D8A]"
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-[#009C91] focus:ring-[#009C91]"
                               />
                               {act.label}
                             </label>

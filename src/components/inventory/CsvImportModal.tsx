@@ -246,7 +246,7 @@ export function CsvImportModal({
             type="button"
             disabled={validRows.length === 0 || importing}
             onClick={handleImport}
-            className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-50"
+            className="rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-50"
           >
             {importing ? 'Importing...' : `Import ${validRows.length} Valid Items`}
           </button>
@@ -277,8 +277,8 @@ export function CsvImportModal({
           <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
             Step 2: Upload Filled Spreadsheet
           </label>
-          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 px-6 py-8 text-center transition-colors hover:border-[#0F9D8A] dark:border-slate-700">
-            <Upload className="h-7 w-7 text-[#0F9D8A]" strokeWidth={1.75} />
+          <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 px-6 py-8 text-center transition-colors hover:border-[#009C91] dark:border-slate-700">
+            <Upload className="h-7 w-7 text-[#009C91]" strokeWidth={1.75} />
             <p className="mt-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
               Click to select CSV or Excel (.xlsx) file
             </p>

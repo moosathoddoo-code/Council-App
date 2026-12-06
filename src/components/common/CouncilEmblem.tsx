@@ -4,13 +4,19 @@ interface CouncilEmblemProps {
   logoDataUrl?: string;
   councilName?: string;
   size?: 'sm' | 'md' | 'lg';
+  variant?: 'dark' | 'light';
   className?: string;
 }
 
+/**
+ * Displays the uploaded official council logo when configured in Settings,
+ * or a clean configurable architectural crest placeholder for Thoddoo Council.
+ */
 export function CouncilEmblem({
   logoDataUrl,
-  councilName = 'Council Logo',
+  councilName = 'AA. Thoddoo Council',
   size = 'md',
+  variant = 'dark',
   className = '',
 }: CouncilEmblemProps) {
   const dims =
@@ -22,35 +28,43 @@ export function CouncilEmblem({
         src={logoDataUrl}
         alt={councilName}
         referrerPolicy="no-referrer"
-        className={`${dims} shrink-0 rounded-lg border border-white/15 bg-white object-cover p-0.5 ${className}`}
+        className={`${dims} shrink-0 rounded-xl border border-slate-200/30 bg-white object-contain p-1 shadow-xs ${className}`}
       />
     );
   }
 
+  const containerStyle =
+    variant === 'light'
+      ? 'bg-[#17294B] text-[#009C91] ring-1 ring-[#17294B]/15'
+      : 'bg-[#20385F] text-[#009C91] ring-1 ring-white/15';
+
   return (
     <div
-      className={`${dims} flex shrink-0 items-center justify-center rounded-lg bg-[#0F9D8A]/15 text-[#0F9D8A] ring-1 ring-[#0F9D8A]/35 ${className}`}
-      aria-hidden="true"
+      className={`${dims} flex shrink-0 items-center justify-center rounded-xl ${containerStyle} ${className}`}
+      aria-label={councilName}
+      title={`${councilName} (configurable in System Settings)`}
     >
       <svg
         viewBox="0 0 36 36"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="h-6 w-6"
+        className={size === 'lg' ? 'h-8 w-8' : 'h-6 w-6'}
+        aria-hidden="true"
       >
         <path
-          d="M18 3L5 8.5V17.5C5 25.3 10.55 32.4 18 34C25.45 32.4 31 25.3 31 17.5V8.5L18 3Z"
+          d="M18 3.5L6 8.5V17.5C6 24.9 11.1 31.6 18 33.2C24.9 31.6 30 24.9 30 17.5V8.5L18 3.5Z"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="1.9"
           strokeLinejoin="round"
         />
         <path
-          d="M11 23H25M12.5 19.5V14M18 19.5V14M23.5 19.5V14M10.5 14L18 9.5L25.5 14H10.5Z"
-          stroke="currentColor"
-          strokeWidth="1.75"
+          d="M11.5 23.5H24.5M13 20V14.5M18 20V14.5M23 20V14.5M11 14.5L18 10L25 14.5H11Z"
+          stroke="#FFFFFF"
+          strokeWidth="1.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        <circle cx="18" cy="26.8" r="1.4" fill="currentColor" />
       </svg>
     </div>
   );

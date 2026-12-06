@@ -17,6 +17,7 @@ import {
   Archive,
   RotateCcw,
   AlertTriangle,
+  Printer,
 } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/firebase/client';
@@ -759,13 +760,13 @@ export function SuppliersAndPOView({
                   onClick={openCreateSupplierDrawer}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  <Building2 className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                  <Building2 className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                   Add Supplier
                 </button>
                 <button
                   type="button"
                   onClick={() => openCreatePoDrawer()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                   New Purchase Order
@@ -806,7 +807,7 @@ export function SuppliersAndPOView({
             }}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${
               activeTab === 'pos'
-                ? 'bg-[#0F2A4A] text-white'
+                ? 'bg-[#17294B] text-white'
                 : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
             }`}
           >
@@ -821,7 +822,7 @@ export function SuppliersAndPOView({
             }}
             className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${
               activeTab === 'suppliers'
-                ? 'bg-[#0F2A4A] text-white'
+                ? 'bg-[#17294B] text-white'
                 : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
             }`}
           >
@@ -873,7 +874,7 @@ export function SuppliersAndPOView({
                   setPage(1);
                 }}
                 aria-label="Filter POs by status"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <option value="all">All PO Statuses</option>
                 <option value="draft">Draft</option>
@@ -999,7 +1000,7 @@ export function SuppliersAndPOView({
                           <button
                             type="button"
                             onClick={() => setDetailPo(po)}
-                            className="font-mono font-semibold text-[#0F2A4A] hover:text-[#0F9D8A] hover:underline dark:text-teal-400"
+                            className="font-mono font-semibold text-[#17294B] hover:text-[#009C91] hover:underline dark:text-teal-400"
                           >
                             {po.poNumber}
                           </button>
@@ -1088,7 +1089,7 @@ export function SuppliersAndPOView({
                   ];
                   return (
                     <tr key={sup.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
-                      <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                      <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                         {sup.code}
                       </td>
                       <td className="px-4 py-3.5">
@@ -1163,7 +1164,7 @@ export function SuppliersAndPOView({
               type="button"
               disabled={poSaving}
               onClick={() => void handleSavePO('pending_approval')}
-              className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               {poSaving ? 'Saving...' : 'Submit PO for Approval'}
             </button>
@@ -1276,7 +1277,7 @@ export function SuppliersAndPOView({
                     },
                   ])
                 }
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-teal-400"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-[#17294B] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-teal-400"
               >
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Add Line
@@ -1379,7 +1380,7 @@ export function SuppliersAndPOView({
                 Attach Quotation / PO PDF (Optional)
               </label>
               <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                <Upload className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                 <span>{poFileName || 'Choose Attachment'}</span>
                 <input
                   type="file"
@@ -1423,9 +1424,80 @@ export function SuppliersAndPOView({
         title={detailPo ? `Purchase Order ${detailPo.poNumber}` : 'Purchase Order'}
         subtitle={detailPo ? `${detailPo.supplierName} · Ordered ${formatDate(detailPo.orderDate, dateFmt, tz)}` : undefined}
         size="lg"
+        footer={
+          detailPo ? (
+            <>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                <Printer className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
+                Print PO Summary
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailPo(null)}
+                className="rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
+              >
+                Close
+              </button>
+            </>
+          ) : undefined
+        }
       >
         {detailPo && (
           <div className="space-y-5 text-xs">
+            {/* Procurement Lifecycle Stepper */}
+            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Procurement Lifecycle
+                </p>
+                {detailPo.status === 'cancelled' && (
+                  <StatusPill tone="danger" label="Cancelled" />
+                )}
+              </div>
+              {(() => {
+                const steps: { key: PurchaseOrderStatus; label: string }[] = [
+                  { key: 'draft', label: 'Draft' },
+                  { key: 'pending_approval', label: 'Approval' },
+                  { key: 'approved', label: 'Approved' },
+                  { key: 'ordered', label: 'Ordered' },
+                  { key: 'partially_received', label: 'Partial' },
+                  { key: 'received', label: 'Received' },
+                ];
+                const orderIdx = steps.findIndex((s) => s.key === detailPo.status);
+                return (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    {steps.map((st, idx) => {
+                      const reached = detailPo.status !== 'cancelled' && orderIdx >= idx;
+                      const current = detailPo.status === st.key;
+                      return (
+                        <div
+                          key={st.key}
+                          className={`rounded-lg border px-2 py-2 text-center transition-colors ${
+                            current
+                              ? 'border-[#009C91] bg-teal-50/70 text-[#17294B] dark:border-[#009C91] dark:bg-teal-950/40 dark:text-teal-200'
+                              : reached
+                                ? 'border-emerald-200 bg-emerald-50/50 text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300'
+                                : 'border-slate-200 bg-slate-50/60 text-slate-400 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-500'
+                          }`}
+                        >
+                          <span className="block font-mono text-[10px] font-bold">
+                            {idx + 1}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] font-semibold">
+                            {st.label}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
             <div className="grid grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
               <div>
                 <p className="text-slate-500">Status</p>
@@ -1448,6 +1520,14 @@ export function SuppliersAndPOView({
                   <p className="mt-1 font-semibold">{detailPo.approvedByName}</p>
                 </div>
               )}
+              {detailPo.expectedDeliveryDate && (
+                <div>
+                  <p className="text-slate-500">Expected Delivery</p>
+                  <p className="mt-1 font-mono font-semibold">
+                    {formatDate(detailPo.expectedDeliveryDate, dateFmt, tz)}
+                  </p>
+                </div>
+              )}
               {canViewCosts && (
                 <div>
                   <p className="text-slate-500">PO Total</p>
@@ -1460,16 +1540,22 @@ export function SuppliersAndPOView({
                   </p>
                 </div>
               )}
+              {detailPo.notes && (
+                <div className="col-span-2">
+                  <p className="text-slate-500">Notes</p>
+                  <p className="mt-1 text-slate-700 dark:text-slate-300">{detailPo.notes}</p>
+                </div>
+              )}
             </div>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-start text-xs">
                 <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 dark:bg-slate-800">
                   <tr>
                     <th className="px-3 py-2">Item</th>
-                    <th className="px-3 py-2 text-right">Ordered</th>
-                    <th className="px-3 py-2 text-right">Received</th>
-                    <th className="px-3 py-2 text-right">Outstanding</th>
+                    <th className="px-3 py-2 text-end">Ordered</th>
+                    <th className="px-3 py-2 text-end">Received</th>
+                    <th className="px-3 py-2 text-end">Outstanding</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1482,18 +1568,18 @@ export function SuppliersAndPOView({
                             setDetailPo(null);
                             onViewItem(l.itemId);
                           }}
-                          className="font-medium text-[#0F2A4A] hover:underline dark:text-teal-400"
+                          className="font-medium text-[#17294B] hover:underline dark:text-teal-400"
                         >
                           {l.itemCode} — {l.itemName}
                         </button>
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums">
+                      <td className="px-3 py-2 text-end font-mono tabular-nums">
                         {l.orderedQty} {l.unitName}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                      <td className="px-3 py-2 text-end font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                         {l.receivedQty}
                       </td>
-                      <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                      <td className="px-3 py-2 text-end font-mono font-semibold tabular-nums">
                         {Math.max(0, l.orderedQty - l.receivedQty)}
                       </td>
                     </tr>
@@ -1527,7 +1613,7 @@ export function SuppliersAndPOView({
               type="submit"
               form="receive-po-delivery-form"
               disabled={receiving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               <PackageCheck className="h-4 w-4" strokeWidth={1.75} />
               {receiving ? 'Posting Receipt...' : 'Post Atomic Delivery'}
@@ -1610,7 +1696,7 @@ export function SuppliersAndPOView({
                 Upload Delivery Note / PO Scan (Optional)
               </label>
               <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-                <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                <Upload className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                 <span>{receiveFileName || 'Choose PO / Delivery Note'}</span>
                 <input
                   type="file"
@@ -1669,7 +1755,7 @@ export function SuppliersAndPOView({
               type="submit"
               form="supplier-form"
               disabled={supSaving}
-              className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               {supSaving ? 'Saving...' : editingSupplier ? 'Save Supplier' : 'Register Supplier'}
             </button>
@@ -1804,7 +1890,7 @@ export function SuppliersAndPOView({
                   target="_blank"
                   rel="noopener noreferrer"
                   download={previewDoc.fileName}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Open / Download

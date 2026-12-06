@@ -3,25 +3,24 @@
 
 @layer base {
   :root {
-    --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    --font-display: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-sans: 'DM Sans', 'Noto Sans Thaana', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans Thaana', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-thaana: 'Noto Sans Thaana', 'MV Faseyha', 'Faruma', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Enterprise Government ERP Design Tokens */
-    --color-navy-primary: #0F2A4A;
-    --color-navy-hover: #163861;
-    --color-navy-sidebar: #0B1F38;
-    --color-teal-accent: #0F9D8A;
-    --color-teal-hover: #0D8777;
-    --color-page-bg: #F5F7FA;
+    /* Thoddoo Council Government Enterprise Palette */
+    --color-navy-primary: #17294B;
+    --color-navy-secondary: #20385F;
+    --color-teal-accent: #009C91;
+    --color-teal-hover: #008279;
+    --color-page-bg: #F4F7FB;
     --color-surface: #FFFFFF;
     --color-border: #E2E8F0;
-    --color-text-primary: #0F172A;
-    --color-text-secondary: #475569;
-    --color-text-muted: #64748B;
+    --color-text-primary: #263449;
+    --color-text-muted: #718096;
 
     --radius-card: 12px;
-    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.03);
+    --shadow-card: 0 1px 2px rgba(23, 41, 75, 0.04), 0 1px 3px rgba(23, 41, 75, 0.03);
   }
 
   .dark {
@@ -29,7 +28,6 @@
     --color-surface: #0F172A;
     --color-border: #1E293B;
     --color-text-primary: #F8FAFC;
-    --color-text-secondary: #CBD5E1;
     --color-text-muted: #94A3B8;
   }
 
@@ -37,14 +35,30 @@
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 1.5;
+    color: var(--color-text-primary);
     background-color: var(--color-page-bg);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
+  html[dir="rtl"] body {
+    font-family: 'Noto Sans Thaana', 'DM Sans', system-ui, sans-serif;
+    line-height: 1.65;
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
+  }
+
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3,
+  html[dir="rtl"] h4,
+  html[dir="rtl"] h5,
+  html[dir="rtl"] h6 {
+    font-family: 'Noto Sans Thaana', 'Plus Jakarta Sans', system-ui, sans-serif;
+    letter-spacing: 0;
   }
 
   button,
@@ -62,7 +76,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #0F9D8A;
+    outline: 2px solid #009C91;
     outline-offset: 2px;
   }
 
@@ -73,6 +87,16 @@
 }
 
 @layer components {
+  .font-thaana {
+    font-family: var(--font-thaana);
+    line-height: 1.65;
+  }
+
+  .ltr-preserve {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   .erp-card {
     border-radius: var(--radius-card);
     border: 1px solid #E2E8F0;
@@ -83,7 +107,7 @@
   .dark .erp-card {
     border-color: #1E293B;
     background-color: #0F172A;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
   }
 
   .erp-page-title {
@@ -91,21 +115,36 @@
     line-height: 32px;
     font-weight: 600;
     letter-spacing: -0.02em;
+    color: #17294B;
+  }
+
+  .dark .erp-page-title {
+    color: #F8FAFC;
   }
 
   .erp-section-title {
     font-size: 16px;
     line-height: 24px;
     font-weight: 600;
+    color: #17294B;
+  }
+
+  .dark .erp-section-title {
+    color: #F8FAFC;
   }
 
   .erp-caption {
     font-size: 12px;
-    line-height: 16px;
+    line-height: 18px;
+    color: #718096;
+  }
+
+  .dark .erp-caption {
+    color: #94A3B8;
   }
 }
 
-/* Print styles for Barcode/QR labels and official council print headers */
+/* Print styles for transaction receipts, purchase orders, and barcode labels */
 @media print {
   .no-print {
     display: none !important;
@@ -115,6 +154,6 @@
   }
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #17294B !important;
   }
 }

@@ -39,7 +39,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="no-print fixed bottom-5 right-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
+        className="no-print fixed bottom-5 end-5 z-50 flex w-full max-w-sm flex-col gap-2.5 px-4 sm:px-0"
       >
         {toasts.map((toast) => {
           const icon =
@@ -50,23 +50,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             ) : toast.variant === 'warning' ? (
               <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" strokeWidth={1.75} />
             ) : (
-              <Info className="h-5 w-5 shrink-0 text-[#0F9D8A]" strokeWidth={1.75} />
+              <Info className="h-5 w-5 shrink-0 text-[#009C91]" strokeWidth={1.75} />
             );
 
           const accentBorder =
             toast.variant === 'success'
-              ? 'border-l-emerald-600'
+              ? 'border-s-emerald-600'
               : toast.variant === 'error'
-                ? 'border-l-red-600'
+                ? 'border-s-red-600'
                 : toast.variant === 'warning'
-                  ? 'border-l-amber-500'
-                  : 'border-l-[#0F9D8A]';
+                  ? 'border-s-amber-500'
+                  : 'border-s-[#009C91]';
 
           return (
             <div
               key={toast.id}
               role="status"
-              className={`flex items-start gap-3 rounded-xl border border-slate-200 border-l-4 ${accentBorder} bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-slate-900`}
+              className={`flex items-start gap-3 rounded-xl border border-slate-200 border-s-4 ${accentBorder} bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-slate-900`}
             >
               {icon}
               <div className="min-w-0 flex-1">

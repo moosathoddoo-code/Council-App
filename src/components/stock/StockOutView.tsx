@@ -18,6 +18,7 @@ import {
   MAX_VOUCHER_LINES,
 } from '@/src/firebase/stockService';
 import { useAuth } from '@/src/context/AuthContext';
+import { useLanguage } from '@/src/context/LanguageContext';
 import { useToast } from '@/src/context/ToastContext';
 import {
   exportRowsToFile,
@@ -26,6 +27,7 @@ import {
   isLowStockUnderFive,
   toIsoDateLocal,
 } from '@/src/utils/dateFormat';
+import { ConfirmDialog } from '@/src/components/common/ConfirmDialog';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
@@ -64,6 +66,7 @@ export function StockOutView({
   onViewItem,
 }: StockOutViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const canCreate = hasPermission('stockOut', 'create');
@@ -105,7 +108,19 @@ export function StockOutView({
     { key: 'out_1', itemId: '', quantity: '1' },
   ]);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const hasOverStock = useMemo(
+    () =>
+      lines.some((line) => {
+        const selectedItem = activeItems.find((i) => i.id === line.itemId);
+        if (!selectedItem) return false;
+        const qtyNum = Number(line.quantity || '0');
+        return selectedItem.currentQty <= 0 || qtyNum > selectedItem.currentQty;
+      }),
+    [lines, activeItems]
+  );
 
   useEffect(() => {
     if (userProfile?.fullName && !givenByName) {
@@ -247,7 +262,7 @@ export function StockOutView({
     setEffectiveDate(toIsoDateLocal());
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (!userProfile) return;
@@ -273,11 +288,25 @@ export function StockOutView({
       setFormError('Please select an item for every line or remove unused rows.');
       return;
     }
+    if (lines.some((l) => !Number.isFinite(Number(l.quantity)) || Number(l.quantity) <= 0)) {
+      setFormError('Issued quantity must be greater than zero on every line.');
+      return;
+    }
+    if (hasOverStock) {
+      setFormError(t('stock.insufficientWarning'));
+      return;
+    }
     if (lines.length > MAX_VOUCHER_LINES) {
       setFormError(`Maximum ${MAX_VOUCHER_LINES} item lines per issue voucher.`);
       return;
     }
 
+    setConfirmOpen(true);
+  };
+
+  const handleConfirmSubmit = async () => {
+    if (!userProfile) return;
+    const cleanGivenBy = (givenByName.trim() || userProfile.fullName).slice(0, 100);
     const cleanRef = referenceNo.trim() || generateMovementReference('ISS');
     const cleanDept = departmentName.trim() || userProfile.departmentName;
 
@@ -311,8 +340,10 @@ export function StockOutView({
 
       handleResetForm();
       setReferenceNo(generateMovementReference('ISS'));
+      setConfirmOpen(false);
       setVoucherRef(res.referenceNo);
     } catch (err) {
+      setConfirmOpen(false);
       setFormError(err instanceof Error ? err.message : 'Unable to issue stock.');
     } finally {
       setSubmitting(false);
@@ -377,13 +408,13 @@ export function StockOutView({
 
               {issuableRequests.length > 0 && (
                 <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 dark:border-teal-900/50 dark:bg-teal-950/20">
-                  <label className="block text-xs font-semibold text-[#0F2A4A] dark:text-teal-300">
+                  <label className="block text-xs font-semibold text-[#17294B] dark:text-teal-300">
                     Issue Against Approved Stock Request (Optional)
                   </label>
                   <select
                     value={selectedRequestId}
                     onChange={(e) => handleLinkRequest(e.target.value)}
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="">Direct Issue Voucher (Unlinked)</option>
                     {issuableRequests.map((req) => (
@@ -415,7 +446,7 @@ export function StockOutView({
                         required
                         value={effectiveDate}
                         onChange={(e) => setEffectiveDate(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                        className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
@@ -435,7 +466,7 @@ export function StockOutView({
                       required
                       value={referenceNo}
                       onChange={(e) => setReferenceNo(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -447,7 +478,7 @@ export function StockOutView({
                       required
                       value={departmentName}
                       onChange={(e) => setDepartmentName(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       {activeDepartments.map((d) => (
                         <option key={d.id} value={d.name}>
@@ -471,7 +502,7 @@ export function StockOutView({
                       value={givenByName}
                       onChange={(e) => setGivenByName(e.target.value)}
                       placeholder="Name of person issuing the item(s)"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Store keeper / issuer handing over stock
@@ -488,7 +519,7 @@ export function StockOutView({
                       value={recipientName}
                       onChange={(e) => setRecipientName(e.target.value)}
                       placeholder="Full name of person taking the item(s)"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Staff member collecting the item(s)
@@ -507,7 +538,7 @@ export function StockOutView({
                     type="button"
                     onClick={handleAddLine}
                     disabled={lines.length >= MAX_VOUCHER_LINES}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#17294B] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                     Add Line
@@ -538,7 +569,7 @@ export function StockOutView({
                             required
                             value={line.itemId}
                             onChange={(e) => handleLineChange(line.key, { itemId: e.target.value })}
-                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           >
                             <option value="">Select inventory item...</option>
                             {activeItems.map((it) => (
@@ -562,7 +593,7 @@ export function StockOutView({
                             required
                             value={line.quantity}
                             onChange={(e) => handleLineChange(line.key, { quantity: e.target.value })}
-                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-sm tabular-nums text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
                         </div>
 
@@ -578,10 +609,10 @@ export function StockOutView({
                               }`}
                             >
                               {overStock
-                                ? `Exceeds stock! Max ${selectedItem.currentQty} ${selectedItem.unitName}`
+                                ? `Insufficient stock! Max ${selectedItem.currentQty} ${selectedItem.unitName}`
                                 : remaining !== null && isLowStockUnderFive(remaining)
-                                  ? `Remaining: ${remaining} ${selectedItem.unitName} (Low < 5)`
-                                  : `Remaining after issue: ${remaining} ${selectedItem.unitName}`}
+                                  ? `${t('stock.resultingBalance')}: ${remaining} ${selectedItem.unitName} (Low < 5)`
+                                  : `${t('stock.resultingBalance')}: ${remaining} ${selectedItem.unitName}`}
                             </p>
                           ) : (
                             <p className="text-xs text-slate-400">Select an available item</p>
@@ -617,7 +648,7 @@ export function StockOutView({
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
                     placeholder="e.g. Monthly office stationery issue"
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
 
@@ -630,10 +661,19 @@ export function StockOutView({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Optional reference or remarks..."
-                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   />
                 </div>
               </div>
+              {hasOverStock && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-200"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" strokeWidth={1.75} />
+                  <span>{t('stock.insufficientWarning')}</span>
+                </div>
+              )}
             </div>
 
             {/* Sticky Form Footer */}
@@ -648,8 +688,8 @@ export function StockOutView({
               </button>
               <button
                 type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                disabled={submitting || hasOverStock}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                 {submitting ? 'Issuing Stock...' : 'Issue Stock & Generate Voucher'}
@@ -691,7 +731,7 @@ export function StockOutView({
                   setPage(1);
                 }}
                 aria-label="Filter by department"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <option value="all">All Departments</option>
                 {activeDepartments.map((d) => (
@@ -708,7 +748,7 @@ export function StockOutView({
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               />
               <span className="text-xs text-slate-400">to</span>
               <input
@@ -719,7 +759,7 @@ export function StockOutView({
                   setToDateFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               />
               {(fromDate || toDateFilter || deptFilter !== 'all') && (
                 <button
@@ -730,7 +770,7 @@ export function StockOutView({
                     setDeptFilter('all');
                     setPage(1);
                   }}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-[#0F9D8A] hover:bg-slate-50 dark:border-slate-700"
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-[#009C91] hover:bg-slate-50 dark:border-slate-700"
                 >
                   Clear filters
                 </button>
@@ -792,7 +832,7 @@ export function StockOutView({
                         </td>
                       )}
                       {visibleColumns.voucher && (
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono font-semibold text-[#17294B] dark:text-teal-400">
                           {m.referenceNo || '—'}
                         </td>
                       )}
@@ -801,7 +841,7 @@ export function StockOutView({
                           <button
                             type="button"
                             onClick={() => onViewItem(m.itemId)}
-                            className="text-left font-medium text-slate-900 hover:text-[#0F9D8A] hover:underline dark:text-slate-100"
+                            className="text-left font-medium text-slate-900 hover:text-[#009C91] hover:underline dark:text-slate-100"
                           >
                             {m.itemName}
                           </button>
@@ -872,10 +912,10 @@ export function StockOutView({
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Print Voucher
+                  {t('stock.printReceipt')}
                 </button>
                 <button
                   type="button"
@@ -888,7 +928,7 @@ export function StockOutView({
             </div>
 
             <div className="space-y-5 text-slate-900 dark:text-slate-100">
-              <div className="flex items-center justify-between border-b-2 border-[#0F2A4A] pb-4 dark:border-[#0F9D8A]">
+              <div className="flex items-center justify-between border-b-2 border-[#17294B] pb-4 dark:border-[#009C91]">
                 <div className="flex items-center gap-3">
                   <CouncilEmblem
                     logoDataUrl={appConfig.logoDataUrl}
@@ -903,7 +943,7 @@ export function StockOutView({
                   </div>
                 </div>
                 <div className="text-right text-xs">
-                  <p className="font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                  <p className="font-mono font-semibold text-[#17294B] dark:text-teal-400">
                     {voucherRef}
                   </p>
                   <p className="mt-0.5 text-slate-500">
@@ -993,6 +1033,50 @@ export function StockOutView({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={confirmOpen}
+        title={t('stock.confirmIssueTitle')}
+        message={`Issue ${lines.length} line item(s) to ${departmentName || userProfile?.departmentName || 'Department'} (Taken by: ${recipientName.trim()})?`}
+        details={
+          <div className="max-h-48 overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-start text-xs">
+              <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-800">
+                <tr>
+                  <th className="px-2.5 py-1.5">Item</th>
+                  <th className="px-2.5 py-1.5 text-end">Issue</th>
+                  <th className="px-2.5 py-1.5 text-end">{t('stock.resultingBalance')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {lines.map((l) => {
+                  const matched = activeItems.find((i) => i.id === l.itemId);
+                  const qty = Number(l.quantity || '0');
+                  const nextBal = (matched?.currentQty ?? 0) - (Number.isFinite(qty) ? qty : 0);
+                  return (
+                    <tr key={l.key}>
+                      <td className="px-2.5 py-1.5 font-medium text-slate-800 dark:text-slate-200">
+                        {matched?.name || l.itemId}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-end font-mono font-semibold text-red-700 dark:text-red-400">
+                        -{qty}
+                      </td>
+                      <td className="px-2.5 py-1.5 text-end font-mono font-semibold text-[#17294B] dark:text-[#009C91]">
+                        {nextBal} {matched?.unitName || ''}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        }
+        confirmLabel="Issue Stock"
+        variant="warning"
+        busy={submitting}
+        onConfirm={handleConfirmSubmit}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   );
 }

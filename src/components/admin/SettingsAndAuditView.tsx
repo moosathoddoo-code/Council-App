@@ -391,7 +391,7 @@ export function SettingsAndAuditView({
                       required
                       value={councilName}
                       onChange={(e) => setCouncilName(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -403,7 +403,7 @@ export function SettingsAndAuditView({
                       type="text"
                       value={councilSubtitle}
                       onChange={(e) => setCouncilSubtitle(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -415,8 +415,8 @@ export function SettingsAndAuditView({
                       type="text"
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="e.g. Secretariat of the Island Council, Republic of Maldives"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="e.g. Thoddoo Council Building, Orchid Magu, Thoddoo."
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -428,8 +428,8 @@ export function SettingsAndAuditView({
                       type="email"
                       value={contactEmail}
                       onChange={(e) => setContactEmail(e.target.value)}
-                      placeholder="info@council.gov.mv"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="info@thoddoo.gov.mv"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -441,8 +441,8 @@ export function SettingsAndAuditView({
                       type="text"
                       value={contactPhone}
                       onChange={(e) => setContactPhone(e.target.value)}
-                      placeholder="+960 666-0000"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      placeholder="6660537"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
                 </div>
@@ -475,7 +475,7 @@ export function SettingsAndAuditView({
                       </div>
                     )}
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                      <Upload className="h-4 w-4 text-[#0F9D8A]" strokeWidth={1.75} />
+                      <Upload className="h-4 w-4 text-[#009C91]" strokeWidth={1.75} />
                       Upload Council Seal / Logo
                       <input
                         type="file"
@@ -504,7 +504,7 @@ export function SettingsAndAuditView({
                       required
                       value={currencySymbol}
                       onChange={(e) => setCurrencySymbol(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Default: MVR (Maldivian Rufiyaa)
@@ -520,7 +520,7 @@ export function SettingsAndAuditView({
                       onChange={(e) =>
                         setCurrencyPosition(e.target.value === 'after' ? 'after' : 'before')
                       }
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       <option value="before">Before amount</option>
                       <option value="after">After amount</option>
@@ -540,7 +540,7 @@ export function SettingsAndAuditView({
                     <select
                       value={dateFormat}
                       onChange={(e) => setDateFormat(e.target.value as DateFormatOption)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       <option value="DD MMM YYYY">04 Dec 2026 (DD MMM YYYY)</option>
                       <option value="DD/MM/YYYY">04/12/2026 (DD/MM/YYYY)</option>
@@ -555,7 +555,7 @@ export function SettingsAndAuditView({
                     <select
                       value={timeZone}
                       onChange={(e) => setTimeZone(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       {TIMEZONE_OPTIONS.map((tzOpt) => (
                         <option key={tzOpt.id} value={tzOpt.id}>
@@ -583,7 +583,7 @@ export function SettingsAndAuditView({
                       required
                       value={highValueThreshold}
                       onChange={(e) => setHighValueThreshold(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Requisitions above this amount require Council Executive sign-off
@@ -601,7 +601,7 @@ export function SettingsAndAuditView({
                       required
                       value={lowStockAlertDays}
                       onChange={(e) => setLowStockAlertDays(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -610,7 +610,7 @@ export function SettingsAndAuditView({
                       type="checkbox"
                       checked={requireDeptApproval}
                       onChange={(e) => setRequireDeptApproval(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F9D8A]"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#009C91]"
                     />
                     <span>
                       <strong className="block text-slate-900 dark:text-slate-100">
@@ -627,7 +627,7 @@ export function SettingsAndAuditView({
                       type="checkbox"
                       checked={requireExecHighValue}
                       onChange={(e) => setRequireExecHighValue(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F9D8A]"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#009C91]"
                     />
                     <span>
                       <strong className="block text-slate-900 dark:text-slate-100">
@@ -646,7 +646,7 @@ export function SettingsAndAuditView({
               <button
                 type="submit"
                 disabled={savingSettings}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
               >
                 <Save className="h-4 w-4" strokeWidth={1.75} />
                 {savingSettings ? 'Saving...' : 'Save Council Settings'}
@@ -658,7 +658,7 @@ export function SettingsAndAuditView({
           <section className="erp-card max-w-4xl p-6">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#0F9D8A] dark:bg-teal-950/60 dark:text-teal-400">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#009C91] dark:bg-teal-950/60 dark:text-teal-400">
                   <Database className="h-5 w-5" strokeWidth={1.75} />
                 </div>
                 <div>
@@ -678,13 +678,13 @@ export function SettingsAndAuditView({
                       onChange={(e) => setSamplePassword(e.target.value)}
                       aria-label="Sample accounts password"
                       placeholder="Sample user password"
-                      className="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <button
                       type="button"
                       disabled={seeding}
                       onClick={handleSeedSample}
-                      className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                      className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
                     >
                       <Database className="h-4 w-4" strokeWidth={1.75} />
                       {seeding ? 'Loading 30 Items & Users...' : 'Pre-Load Sample Data'}
@@ -714,7 +714,7 @@ export function SettingsAndAuditView({
                       <p className="font-semibold text-slate-900 dark:text-slate-100">
                         {DEFAULT_ROLES.find((r) => r.id === tpl.role)?.name}
                       </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#0F9D8A] dark:text-teal-400">
+                      <p className="mt-0.5 font-mono text-[11px] text-[#009C91] dark:text-teal-400">
                         {tpl.email}
                       </p>
                     </div>
@@ -765,7 +765,7 @@ export function SettingsAndAuditView({
                     setPage(1);
                   }}
                   aria-label="Filter audit logs by module"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Modules</option>
                   <option value="auth">Authentication</option>
@@ -784,7 +784,7 @@ export function SettingsAndAuditView({
                     setPage(1);
                   }}
                   aria-label="Filter audit logs by user"
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
                   <option value="all">All Users</option>
                   {uniqueActors.map((a) => (
@@ -859,7 +859,7 @@ export function SettingsAndAuditView({
                         </td>
                       )}
                       {visibleColumns.action && (
-                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] font-semibold text-[#0F2A4A] dark:text-teal-400">
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] font-semibold text-[#17294B] dark:text-teal-400">
                           {log.action}
                         </td>
                       )}

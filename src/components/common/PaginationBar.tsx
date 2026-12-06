@@ -39,7 +39,7 @@ export function PaginationBar({
               onPageChange(1);
             }}
             aria-label="Rows per page"
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 tabular-nums focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 tabular-nums focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
           >
             {pageSizeOptions.map((opt) => (
               <option key={opt} value={opt}>

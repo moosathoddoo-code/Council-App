@@ -500,7 +500,7 @@ export function ItemFormModal({
             type="submit"
             form={formId}
             disabled={submitting}
-            className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+            className="rounded-lg bg-[#17294B] px-5 py-2 text-xs font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
           >
             {submitting
               ? 'Uploading & Saving...'
@@ -535,7 +535,7 @@ export function ItemFormModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. A4 Copy Paper 80gsm"
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -549,7 +549,7 @@ export function ItemFormModal({
                   required
                   value={itemCode}
                   onChange={(e) => setItemCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
                 {!editingItem && (
                   <button
@@ -596,7 +596,7 @@ export function ItemFormModal({
                     }
                   }
                 }}
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {activeCategories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -614,7 +614,7 @@ export function ItemFormModal({
                 required
                 value={unitId}
                 onChange={(e) => setUnitId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {activeUnits.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -632,7 +632,7 @@ export function ItemFormModal({
                 required
                 value={locationId}
                 onChange={(e) => setLocationId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {activeLocations.map((l) => (
                   <option key={l.id} value={l.id}>
@@ -655,7 +655,7 @@ export function ItemFormModal({
                 required
                 value={currentQty}
                 onChange={(e) => setCurrentQty(e.target.value)}
-                className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -670,7 +670,7 @@ export function ItemFormModal({
                 required
                 value={reorderLevel}
                 onChange={(e) => setReorderLevel(e.target.value)}
-                className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
               <p className="mt-1 text-[11px] text-slate-400">Triggers low-stock alert.</p>
             </div>
@@ -686,7 +686,7 @@ export function ItemFormModal({
                   step="0.01"
                   value={unitCost}
                   onChange={(e) => setUnitCost(e.target.value)}
-                  className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="tabular-nums mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
             )}
@@ -703,7 +703,7 @@ export function ItemFormModal({
                 value={qtyChangeReason}
                 onChange={(e) => setQtyChangeReason(e.target.value)}
                 placeholder="e.g. Physical shelf recount correction"
-                className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-amber-800 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-amber-800 dark:bg-slate-950 dark:text-slate-100"
               />
               <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-400">
                 Logged atomically in the immutable stock movement ledger.
@@ -728,7 +728,7 @@ export function ItemFormModal({
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
                 placeholder="e.g. Malé Stationery Co."
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -743,7 +743,7 @@ export function ItemFormModal({
                 value={poNumber}
                 onChange={(e) => setPoNumber(e.target.value)}
                 placeholder="e.g. PO-2026-014"
-                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -757,7 +757,7 @@ export function ItemFormModal({
                     type="checkbox"
                     checked={trackExpiry}
                     onChange={(e) => setTrackExpiry(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#0F9D8A] focus:ring-[#0F9D8A]"
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#009C91] focus:ring-[#009C91]"
                   />
                   Enable
                 </label>
@@ -773,7 +773,7 @@ export function ItemFormModal({
           </div>
 
           {/* Purchase Order Document (Firebase Storage) */}
-          <div className="rounded-xl border border-slate-200 bg-[#F5F7FA] p-4 dark:border-slate-800 dark:bg-slate-950/60">
+          <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] p-4 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
@@ -803,7 +803,7 @@ export function ItemFormModal({
 
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
-                <Upload className="h-4 w-4 text-[#0F9D8A]" strokeWidth={1.75} />
+                <Upload className="h-4 w-4 text-[#009C91]" strokeWidth={1.75} />
                 <span>
                   {hasPoAttachment ? 'Replace PO Document' : 'Upload PO Document *'}
                 </span>
@@ -853,7 +853,7 @@ export function ItemFormModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional technical specs, pack size, or storage notes..."
-              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 

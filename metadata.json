@@ -1,6 +1,6 @@
 {
-  "name": "CivicStore Council Inventory",
-  "description": "Official Stock & Inventory Management System for local council offices with role-based access control, stock tracking, barcode labeling, and audit logging.",
+  "name": "Thoddoo Council Inventory",
+  "description": "Official Inventory, Procurement, and Asset Management System for Thoddoo Council with role-based access control, atomic stock control, bilingual English & Dhivehi RTL support, and audit logging.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

@@ -892,7 +892,7 @@ export function StockRequestsView({
         <section className="erp-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-50 text-[#0F9D8A] dark:bg-teal-950/60 dark:text-teal-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-teal-50 text-[#009C91] dark:bg-teal-950/60 dark:text-teal-400">
                 <ClipboardList className="h-4 w-4" strokeWidth={1.75} />
               </div>
               <div>
@@ -945,7 +945,7 @@ export function StockRequestsView({
                       value={requestNo}
                       onChange={(e) => setRequestNo(e.target.value)}
                       placeholder="REQ-2026-001"
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
 
@@ -957,7 +957,7 @@ export function StockRequestsView({
                       required
                       value={departmentId}
                       onChange={(e) => setDepartmentId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       {REQUEST_DEPARTMENTS.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -975,7 +975,7 @@ export function StockRequestsView({
                       required
                       value={requestedByUid}
                       onChange={(e) => setRequestedByUid(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     >
                       {selectableUsers.length === 0 ? (
                         <option value="">No registered users found</option>
@@ -1003,7 +1003,7 @@ export function StockRequestsView({
                     type="button"
                     onClick={handleAddLine}
                     disabled={lines.length >= MAX_VOUCHER_LINES}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#17294B] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                     Add Item Line
@@ -1026,7 +1026,7 @@ export function StockRequestsView({
                             required
                             value={line.itemId}
                             onChange={(e) => handleLineChange(line.key, { itemId: e.target.value })}
-                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           >
                             <option value="">Select catalogue item...</option>
                             {activeItems.map((it) => (
@@ -1048,7 +1048,7 @@ export function StockRequestsView({
                             required
                             value={line.quantity}
                             onChange={(e) => handleLineChange(line.key, { quantity: e.target.value })}
-                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-right font-mono text-sm tabular-nums text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                           />
                         </div>
 
@@ -1123,7 +1123,7 @@ export function StockRequestsView({
 
                 <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/60">
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                    <Upload className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                     <span>{formFileName ? 'Replace Filled Form' : 'Upload Filled Form'}</span>
                     <input
                       type="file"
@@ -1168,7 +1168,7 @@ export function StockRequestsView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Briefly state why these items are needed..."
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -1194,7 +1194,7 @@ export function StockRequestsView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
                 {submitting ? 'Submitting Request...' : 'Submit Stock Request'}
@@ -1249,7 +1249,7 @@ export function StockRequestsView({
                   setPage(1);
                 }}
                 aria-label="Filter by request status"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <option value="all">All Approval Stages</option>
                 <option value="draft">Draft</option>
@@ -1271,7 +1271,7 @@ export function StockRequestsView({
                   setFromDate(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               />
               <span className="text-xs text-slate-400">to</span>
               <input
@@ -1282,7 +1282,7 @@ export function StockRequestsView({
                   setToDateFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               />
               {(statusFilter !== 'all' || fromDate || toDateFilter) && (
                 <button
@@ -1293,7 +1293,7 @@ export function StockRequestsView({
                     setToDateFilter('');
                     setPage(1);
                   }}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-[#0F9D8A] hover:bg-slate-50 dark:border-slate-700"
+                  className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-[#009C91] hover:bg-slate-50 dark:border-slate-700"
                 >
                   Clear filters
                 </button>
@@ -1445,7 +1445,7 @@ export function StockRequestsView({
                           <button
                             type="button"
                             onClick={() => setDetailTarget(req)}
-                            className="font-mono font-semibold text-[#0F2A4A] hover:text-[#0F9D8A] hover:underline dark:text-teal-400"
+                            className="font-mono font-semibold text-[#17294B] hover:text-[#009C91] hover:underline dark:text-teal-400"
                           >
                             {req.requestNo}
                           </button>
@@ -1614,7 +1614,7 @@ export function StockRequestsView({
                                 setDetailTarget(null);
                                 onViewItem(line.itemId);
                               }}
-                              className="font-medium text-[#0F2A4A] hover:underline dark:text-teal-400"
+                              className="font-medium text-[#17294B] hover:underline dark:text-teal-400"
                             >
                               {line.itemCode} — {line.itemName}
                             </button>
@@ -1701,7 +1701,7 @@ export function StockRequestsView({
               disabled={decisionBusy}
               className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
                 decisionTarget?.mode === 'approve'
-                  ? 'bg-[#0F2A4A] hover:bg-[#163861]'
+                  ? 'bg-[#17294B] hover:bg-[#20385F]'
                   : 'bg-red-600 hover:bg-red-700'
               }`}
             >
@@ -1742,7 +1742,7 @@ export function StockRequestsView({
                     ? 'State why this stock request is rejected...'
                     : 'Optional approval remarks...'
                 }
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
           </form>
@@ -1773,7 +1773,7 @@ export function StockRequestsView({
               type="submit"
               form="issue-request-stock-form"
               disabled={issuing}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               <PackageMinus className="h-4 w-4" strokeWidth={1.75} />
               {issuing ? 'Posting Issue...' : 'Confirm Atomic Issue'}
@@ -1911,7 +1911,7 @@ export function StockRequestsView({
               type="submit"
               form="attach-council-form"
               disabled={attachSaving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#20385F] disabled:opacity-60"
             >
               <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
               {attachSaving ? 'Uploading...' : 'Save Filled Form'}
@@ -1934,7 +1934,7 @@ export function StockRequestsView({
               </label>
               <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
+                  <Upload className="h-3.5 w-3.5 text-[#009C91]" strokeWidth={1.75} />
                   <span>{attachFile ? 'Change File' : 'Choose Filled Form'}</span>
                   <input
                     type="file"
@@ -1980,7 +1980,7 @@ export function StockRequestsView({
                   target="_blank"
                   rel="noopener noreferrer"
                   download={previewDoc.fileName}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#17294B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#20385F]"
                 >
                   <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Open / Download

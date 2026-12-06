@@ -22,11 +22,11 @@ export function ModuleRoadmapView({
   return (
     <div className="erp-card mx-auto max-w-3xl p-6 sm:p-8">
       <div className="flex items-start gap-4">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#0F9D8A] dark:bg-teal-950/60 dark:text-teal-400">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-50 text-[#009C91] dark:bg-teal-950/60 dark:text-teal-400">
           <Layers className="h-5 w-5" strokeWidth={1.75} />
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#0F9D8A] dark:text-teal-400">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#009C91] dark:text-teal-400">
             Role-Authorized Module
           </p>
           <h2 className="mt-1 text-xl font-semibold text-slate-900 dark:text-slate-100">
@@ -46,7 +46,7 @@ export function ModuleRoadmapView({
           {plannedFeatures.map((feat) => (
             <li key={feat} className="flex items-start gap-2.5">
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#0F9D8A]"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#009C91]"
                 strokeWidth={1.75}
               />
               <span>{feat}</span>
@@ -60,7 +60,7 @@ export function ModuleRoadmapView({
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
             Back to Dashboard
@@ -72,7 +72,7 @@ export function ModuleRoadmapView({
           className={
             canViewDashboard
               ? 'rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-              : 'inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#163861]'
+              : 'inline-flex items-center gap-2 rounded-lg bg-[#17294B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#20385F]'
           }
         >
           Open Inventory Catalogue

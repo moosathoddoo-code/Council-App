@@ -96,7 +96,7 @@ export const bootstrapInitialAdmin = onCall(
 
     const email = (data.email || '').trim().toLowerCase();
     const fullName = (data.fullName || 'Council Administrator').trim();
-    const councilName = (data.councilName || 'Maldives Island Council').trim();
+    const councilName = (data.councilName || 'AA. Thoddoo Council').trim();
     if (!email || !email.includes('@')) {
       throw new HttpsError('invalid-argument', 'A valid administrator email is required.');
     }
