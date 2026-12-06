@@ -14,6 +14,7 @@ import {
   X,
   Info,
   Sparkles,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import {
@@ -24,10 +25,11 @@ import {
   isLowStockUnderFive,
   toDate,
 } from '@/src/utils/dateFormat';
-import { StatusBadge } from '@/src/components/common/StatusBadge';
+import { StatusBadge, StatusPill } from '@/src/components/common/StatusBadge';
 import type {
   AppRoute,
   ItemWithCost,
+  PurchaseOrder,
   StockMovement,
   StockRequest,
 } from '@/src/types/inventory';
@@ -36,29 +38,47 @@ interface DashboardViewProps {
   items: ItemWithCost[];
   movements: StockMovement[];
   requests: StockRequest[];
+  purchaseOrders?: PurchaseOrder[];
   loading: boolean;
   onNavigate: (route: AppRoute, itemId?: string) => void;
   onOpenNewItem: () => void;
 }
 
-function getGreeting(): string {
-  const hour = new Date().getHours();
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+function getGreeting(timeZone = 'Indian/Maldives'): string {
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      hour12: false,
+    }).format(new Date());
+    const hour = Number(hourStr);
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  } catch {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
 }
 
 export function DashboardView({
   items,
   movements,
   requests,
+  purchaseOrders = [],
   loading,
   onNavigate,
   onOpenNewItem,
 }: DashboardViewProps) {
   const { userProfile, roleDefinition, appConfig, hasPermission } = useAuth();
   const canViewCosts = hasPermission('inventory', 'viewCosts');
+  const canViewProcurement = hasPermission('suppliers', 'view');
   const isAdmin = userProfile?.role === 'administrator';
+
+  const dateFmt = appConfig.dateFormat ?? 'DD MMM YYYY';
+  const tz = appConfig.timeZone ?? 'Indian/Maldives';
 
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
@@ -85,6 +105,7 @@ export function DashboardView({
     let newItemsThisWeek = 0;
 
     const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const alertWindow = appConfig.lowStockAlertDays || 30;
 
     for (const item of activeItems) {
       if (canViewCosts) {
@@ -97,8 +118,8 @@ export function DashboardView({
       }
 
       if (item.trackExpiry && item.expiryDate) {
-        const d = daysUntil(item.expiryDate);
-        if (d !== null && d <= 30) {
+        const d = daysUntil(item.expiryDate, tz);
+        if (d !== null && d <= alertWindow) {
           expiringSoonCount += 1;
         }
       }
@@ -118,6 +139,8 @@ export function DashboardView({
       (r) =>
         r.status !== 'completed' &&
         r.status !== 'rejected' &&
+        r.status !== 'cancelled' &&
+        r.status !== 'draft' &&
         (hasPermission('requests', 'viewAll') || r.requestedByUid === userProfile?.uid)
     ).length;
 
@@ -131,9 +154,17 @@ export function DashboardView({
       pendingRequests,
       expiringSoonCount,
     };
-  }, [activeItems, movements, canViewCosts, requests, hasPermission, userProfile?.uid]);
+  }, [
+    activeItems,
+    movements,
+    canViewCosts,
+    requests,
+    hasPermission,
+    userProfile?.uid,
+    appConfig.lowStockAlertDays,
+    tz,
+  ]);
 
-  // Available role-permitted actions: first 3 shown as buttons (1 primary, 2 outlined), rest in dropdown
   const quickActions = useMemo(() => {
     const list: {
       id: string;
@@ -174,6 +205,14 @@ export function DashboardView({
         onClick: () => onNavigate('requests'),
       });
     }
+    if (hasPermission('suppliers', 'view')) {
+      list.push({
+        id: 'suppliers',
+        label: 'Purchase Orders',
+        icon: FileSpreadsheet,
+        onClick: () => onNavigate('suppliers'),
+      });
+    }
     if (hasPermission('reports', 'view')) {
       list.push({
         id: 'reports',
@@ -195,7 +234,6 @@ export function DashboardView({
   const primaryActions = quickActions.slice(0, 3);
   const overflowActions = quickActions.slice(3);
 
-  // 1. Stock Movement Over Time (Last 6 months: In vs Out)
   const monthlySeries = useMemo(() => {
     const now = new Date();
     const months: { key: string; label: string; inQty: number; outQty: number }[] = [];
@@ -238,7 +276,6 @@ export function DashboardView({
     [monthlySeries]
   );
 
-  // 2. Stock by Category
   const categoryBreakdown = useMemo(() => {
     const map = new Map<string, { name: string; count: number; totalUnits: number; totalValue: number }>();
     for (const item of activeItems) {
@@ -258,7 +295,6 @@ export function DashboardView({
     return Array.from(map.values()).sort((a, b) => b.count - a.count);
   }, [activeItems, canViewCosts]);
 
-  // 3. Top 10 Most-Used Items
   const topUsedItems = useMemo(() => {
     const map = new Map<string, { itemId: string; name: string; code: string; usedQty: number; unit: string }>();
     for (const mov of movements) {
@@ -279,7 +315,6 @@ export function DashboardView({
       .slice(0, 10);
   }, [movements]);
 
-  // 4. Usage by Department
   const departmentUsage = useMemo(() => {
     const map = new Map<string, { name: string; usedQty: number }>();
     for (const mov of movements) {
@@ -292,9 +327,9 @@ export function DashboardView({
     return Array.from(map.values()).sort((a, b) => b.usedQty - a.usedQty);
   }, [movements]);
 
-  // Needs Attention List
   const attentionItems = useMemo(() => {
     const list: { item: ItemWithCost; reason: string; severity: 'critical' | 'warning' }[] = [];
+    const alertWindow = appConfig.lowStockAlertDays || 30;
     for (const item of activeItems) {
       const status = getStockStatus(item.currentQty, item.reorderLevel);
       if (status === 'out_of_stock') {
@@ -302,16 +337,16 @@ export function DashboardView({
         continue;
       }
       if (item.trackExpiry && item.expiryDate) {
-        const d = daysUntil(item.expiryDate);
+        const d = daysUntil(item.expiryDate, tz);
         if (d !== null && d <= 0) {
           list.push({
             item,
-            reason: `Expired on ${formatDate(item.expiryDate)}`,
+            reason: `Expired on ${formatDate(item.expiryDate, dateFmt, tz)}`,
             severity: 'critical',
           });
           continue;
         }
-        if (d !== null && d <= 30) {
+        if (d !== null && d <= alertWindow) {
           list.push({
             item,
             reason: `Expires in ${d} day${d === 1 ? '' : 's'}`,
@@ -326,16 +361,23 @@ export function DashboardView({
           item,
           reason:
             underFive && status !== 'low_stock'
-              ? `Low stock (< 5 threshold)`
+              ? 'Low stock (< 5 threshold)'
               : `Below reorder (${item.reorderLevel} ${item.unitName})`,
           severity: 'warning',
         });
       }
     }
     return list.slice(0, 8);
-  }, [activeItems]);
+  }, [activeItems, appConfig.lowStockAlertDays, dateFmt, tz]);
 
   const recentMovements = useMemo(() => movements.slice(0, 8), [movements]);
+  const recentPurchaseOrders = useMemo(
+    () =>
+      [...purchaseOrders]
+        .sort((a, b) => b.orderDate.localeCompare(a.orderDate))
+        .slice(0, 5),
+    [purchaseOrders]
+  );
 
   if (loading) {
     return (
@@ -359,7 +401,6 @@ export function DashboardView({
 
   return (
     <div className="space-y-6">
-      {/* Slim Dismissible Notice Bar — Administrator only when no inventory data exists */}
       {isAdmin && activeItems.length === 0 && !noticeDismissed && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-2.5 text-xs text-slate-800 dark:border-teal-900/60 dark:bg-teal-950/35 dark:text-slate-200">
           <div className="flex items-center gap-2.5">
@@ -400,7 +441,7 @@ export function DashboardView({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100 sm:text-2xl">
-              {getGreeting()}, {userProfile?.fullName || 'Council Officer'}
+              {getGreeting(tz)}, {userProfile?.fullName || 'Council Officer'}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {roleDefinition?.name || userProfile?.role} · {userProfile?.departmentName || 'Council Office'}
@@ -409,7 +450,7 @@ export function DashboardView({
 
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end xl:flex-row xl:items-center">
             <span className="tabular-nums text-xs font-medium text-slate-500 dark:text-slate-400">
-              {formatDate(new Date())}
+              {formatDate(new Date(), dateFmt, tz)}
             </span>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -474,7 +515,7 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* KPI Cards: Row of 6 on large screens (3 on tablets, 2 on phones) */}
+      {/* KPI Cards */}
       <div
         className={`grid grid-cols-2 gap-6 md:grid-cols-3 ${
           canViewCosts ? 'xl:grid-cols-6' : 'xl:grid-cols-5'
@@ -529,9 +570,9 @@ export function DashboardView({
           onClick={() => onNavigate('requests')}
         />
         <KpiCard
-          label="Expiring (30d)"
+          label={`Expiring (${appConfig.lowStockAlertDays || 30}d)`}
           value={String(kpis.expiringSoonCount)}
-          trend={kpis.expiringSoonCount > 0 ? 'Inspection needed' : 'None within 30d'}
+          trend={kpis.expiringSoonCount > 0 ? 'Inspection needed' : 'None within window'}
           icon={CalendarClock}
           tone={kpis.expiringSoonCount > 0 ? 'amber' : 'neutral'}
           onClick={() => onNavigate('inventory')}
@@ -540,7 +581,6 @@ export function DashboardView({
 
       {/* Charts Grid Row 1 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Chart 1: Stock Movement Over Time */}
         <section className="erp-card p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -582,7 +622,6 @@ export function DashboardView({
           ) : (
             <div className="mt-6">
               <div className="relative h-52">
-                {/* Light Horizontal Grid Lines */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 flex flex-col justify-between pb-2"
@@ -641,7 +680,6 @@ export function DashboardView({
           )}
         </section>
 
-        {/* Chart 2: Stock by Category */}
         <section className="erp-card p-6">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -698,7 +736,6 @@ export function DashboardView({
 
       {/* Charts Grid Row 2 */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Chart 3: Top 10 Most-Used Items */}
         <section className="erp-card p-6">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -754,7 +791,6 @@ export function DashboardView({
           )}
         </section>
 
-        {/* Chart 4: Usage by Department */}
         <section className="erp-card p-6">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -802,9 +838,8 @@ export function DashboardView({
         </section>
       </div>
 
-      {/* Bottom Panels: Needs Attention Table & Recent Activity Timeline Side by Side */}
+      {/* Bottom Panels */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Needs Attention Table */}
         <section className="erp-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
             <div>
@@ -812,7 +847,7 @@ export function DashboardView({
                 Needs Attention
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Low-stock, out-of-stock, and expiring items within 30 days
+                Low-stock, out-of-stock, and expiring items
               </p>
             </div>
             <button
@@ -833,7 +868,7 @@ export function DashboardView({
                 All stock levels are healthy
               </p>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                No items are below threshold or expiring within 30 days.
+                No items are below threshold or expiring soon.
               </p>
             </div>
           ) : (
@@ -877,20 +912,7 @@ export function DashboardView({
                           {item.currentQty} {item.unitName}
                         </td>
                         <td className="whitespace-nowrap px-6 py-3">
-                          <div className="flex items-center gap-1.5">
-                            <StatusBadge status={status} />
-                            {underFive && (
-                              <span
-                                className={`tabular-nums rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                  isZero
-                                    ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300'
-                                    : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-300'
-                                }`}
-                              >
-                                &lt;5
-                              </span>
-                            )}
-                          </div>
+                          <StatusBadge status={status} />
                         </td>
                       </tr>
                     );
@@ -901,7 +923,6 @@ export function DashboardView({
           )}
         </section>
 
-        {/* Recent Activity Timeline */}
         <section className="erp-card p-6">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -918,7 +939,7 @@ export function DashboardView({
                 No stock movements yet
               </p>
               <p className="mt-1 text-xs text-slate-500">
-                Receipts, issuances, and stock counts will appear here chronologically.
+                Receipts, issuances, transfers, and stock counts will appear here chronologically.
               </p>
             </div>
           ) : (
@@ -930,7 +951,11 @@ export function DashboardView({
                     <span
                       aria-hidden="true"
                       className={`absolute left-0 top-1 flex h-[19px] w-[19px] items-center justify-center rounded-full border-2 border-white dark:border-slate-900 ${
-                        isPositive ? 'bg-emerald-500' : 'bg-red-500'
+                        mov.movementType === 'transfer'
+                          ? 'bg-[#0F9D8A]'
+                          : isPositive
+                            ? 'bg-emerald-500'
+                            : 'bg-red-500'
                       }`}
                     />
                     <div className="min-w-0 flex-1">
@@ -948,16 +973,19 @@ export function DashboardView({
                     <div className="shrink-0 text-right">
                       <span
                         className={`tabular-nums font-mono text-xs font-semibold ${
-                          isPositive
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-red-700 dark:text-red-400'
+                          mov.movementType === 'transfer'
+                            ? 'text-[#0F9D8A]'
+                            : isPositive
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-red-700 dark:text-red-400'
                         }`}
                       >
-                        {isPositive ? '+' : ''}
-                        {mov.quantityChange} {mov.unitName}
+                        {mov.movementType === 'transfer'
+                          ? 'Transfer'
+                          : `${isPositive ? '+' : ''}${mov.quantityChange} ${mov.unitName}`}
                       </span>
                       <p className="tabular-nums mt-0.5 text-[11px] text-slate-400">
-                        {formatDate(mov.effectiveDate || mov.createdAt)}
+                        {formatDate(mov.effectiveDate || mov.createdAt, dateFmt, tz)}
                       </p>
                     </div>
                   </li>
@@ -967,6 +995,80 @@ export function DashboardView({
           )}
         </section>
       </div>
+
+      {/* Recent Procurement Activity (role-gated) */}
+      {canViewProcurement && (
+        <section className="erp-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                Recent Procurement &amp; Purchase Orders
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Latest council vendor orders and delivery status
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('suppliers')}
+              className="text-xs font-semibold text-[#0F9D8A] hover:underline"
+            >
+              Manage POs
+            </button>
+          </div>
+          {recentPurchaseOrders.length === 0 ? (
+            <p className="px-6 py-8 text-center text-xs text-slate-500">
+              No purchase orders issued yet.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr>
+                    <th className="px-6 py-3">PO No.</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Supplier</th>
+                    <th className="px-4 py-3 text-right">Received / Ordered</th>
+                    <th className="px-6 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {recentPurchaseOrders.map((po) => (
+                    <tr
+                      key={po.id}
+                      onClick={() => onNavigate('suppliers')}
+                      className="cursor-pointer hover:bg-slate-50/90 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="px-6 py-3 font-mono font-semibold text-[#0F2A4A] dark:text-teal-400">
+                        {po.poNumber}
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                        {formatDate(po.orderDate, dateFmt, tz)}
+                      </td>
+                      <td className="px-4 py-3 font-medium">{po.supplierName}</td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums">
+                        {po.totalReceivedQty} / {po.totalOrderedQty}
+                      </td>
+                      <td className="px-6 py-3">
+                        <StatusPill
+                          tone={
+                            po.status === 'received'
+                              ? 'success'
+                              : po.status === 'cancelled'
+                                ? 'neutral'
+                                : 'warning'
+                          }
+                          label={po.status.replace('_', ' ').toUpperCase()}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

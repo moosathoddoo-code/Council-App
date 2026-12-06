@@ -13,7 +13,6 @@ import {
   GoogleAuthProvider,
   signOut,
   sendPasswordResetEmail,
-  createUserWithEmailAndPassword,
   EmailAuthProvider,
   reauthenticateWithCredential,
   updatePassword,
@@ -24,15 +23,11 @@ import {
   getDoc,
   onSnapshot,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db } from '@/src/firebase/client';
-import {
-  bootstrapFirstAdmin,
-  ensureDefaultRolesAndLookups,
-  recordAuditLog,
-  recoverOwnerAdminWithoutBootstrap,
-} from '@/src/firebase/seedService';
+import { ensureDefaultRolesAndLookups, recordAuditLog } from '@/src/firebase/seedService';
 import { DEFAULT_ROLES, normalizeRoleId } from '@/src/config/defaultRoles';
 import type {
   AppPublicConfig,
@@ -95,6 +90,7 @@ interface AuthContextValue {
   firebaseUser: User | null;
   userProfile: UserProfile | null;
   roleDefinition: RoleDefinition | null;
+  tokenClaims: Record<string, unknown> | null;
   appConfig: AppPublicConfig;
   authLoading: boolean;
   configLoading: boolean;
@@ -105,15 +101,7 @@ interface AuthContextValue {
   inactivitySecondsLeft: number | null;
   staySignedIn: () => void;
   signIn: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: (councilName?: string) => Promise<void>;
-  setupFirstAdmin: (params: {
-    email: string;
-    password: string;
-    fullName: string;
-    councilName: string;
-    councilSubtitle?: string;
-    currencySymbol?: string;
-  }) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: (reason?: string) => Promise<void>;
@@ -121,14 +109,23 @@ interface AuthContextValue {
   hasPermission: (module: ModuleKey, action: string) => boolean;
 }
 
-const DEFAULT_CONFIG: AppPublicConfig = {
+export const DEFAULT_CONFIG: AppPublicConfig = {
   initialized: false,
-  councilName: 'Municipal Local Council',
+  councilName: 'Local Council Office',
   councilSubtitle: 'Stock & Inventory Management Office',
-  currencySymbol: '$',
+  address: 'Republic of Maldives',
+  contactEmail: '',
+  contactPhone: '',
+  currencySymbol: 'MVR',
   currencyPosition: 'before',
-  highValueThreshold: 500,
+  dateFormat: 'DD MMM YYYY',
+  timeZone: 'Indian/Maldives',
+  highValueThreshold: 5000,
   lowStockAlertDays: 30,
+  approvalWorkflow: {
+    requireDepartmentApproval: true,
+    requireExecutiveForHighValue: true,
+  },
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -137,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [roleDefinition, setRoleDefinition] = useState<RoleDefinition | null>(null);
+  const [tokenClaims, setTokenClaims] = useState<Record<string, unknown> | null>(null);
   const [appConfig, setAppConfig] = useState<AppPublicConfig>(DEFAULT_CONFIG);
   const [authLoading, setAuthLoading] = useState(true);
   const [configLoading, setConfigLoading] = useState(true);
@@ -148,16 +146,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const warningShownRef = useRef<boolean>(false);
   const initialResolvedRef = useRef<boolean>(false);
   const authFlowBusyRef = useRef<boolean>(false);
-  const selfHealInFlightRef = useRef<string | null>(null);
 
-  // Listen to public appConfig (non-PII branding & initialized state)
+  // Listen to public appConfig (non-PII branding, Maldives defaults & initialized state)
   useEffect(() => {
     const ref = doc(db, 'appConfig', 'public');
     const unsub = onSnapshot(
       ref,
       (snap) => {
         if (snap.exists()) {
-          setAppConfig(snap.data() as AppPublicConfig);
+          const data = snap.data() as Partial<AppPublicConfig>;
+          setAppConfig({
+            ...DEFAULT_CONFIG,
+            ...data,
+            approvalWorkflow: {
+              requireDepartmentApproval:
+                data.approvalWorkflow?.requireDepartmentApproval ??
+                DEFAULT_CONFIG.approvalWorkflow!.requireDepartmentApproval,
+              requireExecutiveForHighValue:
+                data.approvalWorkflow?.requireExecutiveForHighValue ??
+                DEFAULT_CONFIG.approvalWorkflow!.requireExecutiveForHighValue,
+            },
+          });
         } else {
           setAppConfig(DEFAULT_CONFIG);
         }
@@ -175,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setInactivitySecondsLeft(null);
     warningShownRef.current = false;
     setProfileError(null);
+    setTokenClaims(null);
     if (reason) {
       setAuthNotice(reason);
     }
@@ -203,83 +213,98 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthLoading(false);
   }, []);
 
-  const selfHealOwnerAdmin = useCallback(
-    async (user: User, councilName?: string): Promise<UserProfile | null> => {
-      if (selfHealInFlightRef.current === user.uid) return null;
-      selfHealInFlightRef.current = user.uid;
-      try {
-        const pubSnap = await getDoc(doc(db, 'appConfig', 'public'));
-        const userRef = doc(db, 'users', user.uid);
-        let userSnap = await getDoc(userRef);
+  /**
+   * When a server-provisioned administrator has a verified `role: 'administrator'`
+   * Firebase Custom Claim on their ID token, ensure their active Firestore user profile
+   * and public council config exist if missing (e.g. claim was applied via CLI before first sign-in).
+   */
+  const syncClaimedAdminProfileIfMissing = useCallback(
+    async (user: User, claims: Record<string, unknown>): Promise<UserProfile | null> => {
+      if (claims.role !== 'administrator') return null;
+      if (claims.status === 'inactive') return null;
 
-        const isInitialized =
-          pubSnap.exists() && Boolean((pubSnap.data() as AppPublicConfig).initialized);
-
-        if (!isInitialized) {
-          try {
-            await bootstrapFirstAdmin({
-              uid: user.uid,
-              email: user.email || 'admin@council.local',
-              fullName:
-                user.displayName || user.email?.split('@')[0] || 'System Administrator',
-              councilName: councilName?.trim() || 'North Harbor Local Council',
-            });
-          } catch (bootErr) {
-            if (user.emailVerified && user.email === 'moosa.thoddoo@gmail.com') {
-              await recoverOwnerAdminWithoutBootstrap({
-                uid: user.uid,
-                email: user.email,
-                fullName: user.displayName || 'System Administrator',
-                councilName: councilName?.trim() || 'North Harbor Local Council',
-                ensurePublicConfig: true,
-              });
-            } else {
-              throw bootErr;
-            }
-          }
-        } else if (
-          !userSnap.exists() &&
-          user.emailVerified &&
-          user.email === 'moosa.thoddoo@gmail.com'
-        ) {
-          await recoverOwnerAdminWithoutBootstrap({
-            uid: user.uid,
-            email: user.email,
-            fullName: user.displayName || 'System Administrator',
-            councilName: councilName?.trim() || 'North Harbor Local Council',
-            ensurePublicConfig: false,
-          });
-        }
-
-        userSnap = await getDoc(userRef);
-        if (userSnap.exists()) {
-          const profile = userSnap.data() as UserProfile;
-          if (profile.status === 'active') {
-            await hydrateProfileAndRole(profile);
-            return profile;
-          }
+      const userRef = doc(db, 'users', user.uid);
+      const existingSnap = await getDoc(userRef);
+      if (existingSnap.exists()) {
+        const profile = existingSnap.data() as UserProfile;
+        if (profile.status === 'active') {
+          await hydrateProfileAndRole(profile);
+          return profile;
         }
         return null;
-      } catch (err) {
-        console.error('Admin profile self-heal failed:', err);
-        const msg = err instanceof Error ? err.message : String(err);
-        setProfileError(
-          `Signed in as ${user.email || user.uid}, but workspace initialization could not complete: ${msg}`
-        );
-        return null;
-      } finally {
-        selfHealInFlightRef.current = null;
       }
+
+      const now = serverTimestamp();
+      const fullName =
+        user.displayName?.trim() ||
+        user.email?.split('@')[0] ||
+        'System Administrator';
+
+      await setDoc(userRef, {
+        uid: user.uid,
+        email: (user.email || '').trim().toLowerCase(),
+        fullName: fullName.slice(0, 100),
+        role: 'administrator',
+        departmentId: 'dept_admin',
+        departmentName: 'Admin',
+        status: 'active',
+        isSample: false,
+        orgId: 'council',
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+      });
+
+      await setDoc(doc(db, 'userDirectory', user.uid), {
+        uid: user.uid,
+        fullName: fullName.slice(0, 100),
+        role: 'administrator',
+        departmentId: 'dept_admin',
+        departmentName: 'Admin',
+        status: 'active',
+        isSample: false,
+        orgId: 'council',
+        updatedAt: now,
+      });
+
+      const pubSnap = await getDoc(doc(db, 'appConfig', 'public'));
+      if (!pubSnap.exists() || !(pubSnap.data() as AppPublicConfig).initialized) {
+        await setDoc(doc(db, 'appConfig', 'public'), {
+          initialized: true,
+          councilName: DEFAULT_CONFIG.councilName,
+          councilSubtitle: DEFAULT_CONFIG.councilSubtitle,
+          address: DEFAULT_CONFIG.address,
+          contactEmail: user.email || '',
+          contactPhone: '',
+          currencySymbol: DEFAULT_CONFIG.currencySymbol,
+          currencyPosition: DEFAULT_CONFIG.currencyPosition,
+          dateFormat: DEFAULT_CONFIG.dateFormat,
+          timeZone: DEFAULT_CONFIG.timeZone,
+          highValueThreshold: DEFAULT_CONFIG.highValueThreshold,
+          lowStockAlertDays: DEFAULT_CONFIG.lowStockAlertDays,
+          approvalWorkflow: DEFAULT_CONFIG.approvalWorkflow,
+          updatedAt: now,
+        });
+      }
+
+      await ensureDefaultRolesAndLookups();
+      const createdSnap = await getDoc(userRef);
+      if (createdSnap.exists()) {
+        const profile = createdSnap.data() as UserProfile;
+        await hydrateProfileAndRole(profile);
+        return profile;
+      }
+      return null;
     },
     [hydrateProfileAndRole]
   );
 
-  // Auth state listener + live user profile + live role permissions
+  // Auth state listener + Firebase custom claims + live user profile + live role permissions
   useEffect(() => {
     let unsubProfile: (() => void) | null = null;
     let unsubRole: (() => void) | null = null;
 
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
+    const unsubAuth = onAuthStateChanged(auth, async (user) => {
       if (unsubProfile) {
         unsubProfile();
         unsubProfile = null;
@@ -292,6 +317,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setFirebaseUser(user);
 
       if (!user) {
+        setTokenClaims(null);
         setUserProfile(null);
         setRoleDefinition(null);
         setProfileError(null);
@@ -303,35 +329,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!initialResolvedRef.current) {
         setAuthLoading(true);
       }
+
+      let claims: Record<string, unknown> = {};
+      try {
+        const tokenRes = await user.getIdTokenResult();
+        claims = (tokenRes.claims ?? {}) as Record<string, unknown>;
+        setTokenClaims(claims);
+        if (claims.status === 'inactive') {
+          setAuthNotice(
+            'Your account has been deactivated by an Administrator. Access has been revoked.'
+          );
+          await signOut(auth);
+          return;
+        }
+      } catch {
+        setTokenClaims(null);
+      }
+
       const userRef = doc(db, 'users', user.uid);
       unsubProfile = onSnapshot(
         userRef,
         async (snap) => {
           if (!snap.exists()) {
             if (!authFlowBusyRef.current) {
-              try {
-                const pubSnap = await getDoc(doc(db, 'appConfig', 'public'));
-                const isInitialized =
-                  pubSnap.exists() && Boolean((pubSnap.data() as AppPublicConfig).initialized);
-
-                if (
-                  !isInitialized ||
-                  (user.emailVerified && user.email === 'moosa.thoddoo@gmail.com')
-                ) {
-                  const healed = await selfHealOwnerAdmin(user);
-                  if (healed) return;
-                } else if (user.email === 'moosa.thoddoo@gmail.com' && !user.emailVerified) {
-                  setProfileError(
-                    `Signed in as ${user.email}, but this email/password sign-in has no staff profile yet because the workspace was initialized separately. Click "Sign In with Google" to enter the Administrator workspace.`
-                  );
-                } else {
-                  setProfileError(
-                    `Signed in as ${user.email || user.uid}, but no active council staff profile exists in the database for this account.`
-                  );
+              if (claims.role === 'administrator') {
+                try {
+                  const synced = await syncClaimedAdminProfileIfMissing(user, claims);
+                  if (synced) return;
+                } catch (err) {
+                  const msg = err instanceof Error ? err.message : String(err);
+                  setProfileError(`Administrator profile sync failed: ${msg}`);
                 }
-              } catch (checkErr) {
-                const msg = checkErr instanceof Error ? checkErr.message : String(checkErr);
-                setProfileError(`Unable to verify staff profile: ${msg}`);
+              } else {
+                setProfileError(
+                  `Signed in as ${user.email || user.uid}, but no active council staff profile exists in the database for this account. Contact your System Administrator to provision your profile.`
+                );
               }
             }
             setUserProfile(null);
@@ -401,7 +433,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (unsubProfile) unsubProfile();
       if (unsubRole) unsubRole();
     };
-  }, [selfHealOwnerAdmin]);
+  }, [syncClaimedAdminProfileIfMissing]);
 
   // 30-minute inactivity auto-logout timer
   const staySignedIn = useCallback(() => {
@@ -420,7 +452,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     warningShownRef.current = false;
 
     const handleActivity = () => {
-      // If warning modal isn't open, reset timer passively on user input
       if (!warningShownRef.current) {
         lastActivityRef.current = Date.now();
       }
@@ -476,73 +507,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthNotice(null);
         setProfileError(null);
 
+        const tokenRes = await cred.user.getIdTokenResult(true);
+        const claims = (tokenRes.claims ?? {}) as Record<string, unknown>;
+        setTokenClaims(claims);
+
+        if (claims.status === 'inactive') {
+          await signOut(auth);
+          throw new Error(
+            'Your account has been deactivated. Please contact your System Administrator.'
+          );
+        }
+
         const uRef = doc(db, 'users', cred.user.uid);
         let uSnap = await getDoc(uRef);
 
-        if (!uSnap.exists()) {
-          const pubSnap = await getDoc(doc(db, 'appConfig', 'public'));
-          const isInitialized =
-            pubSnap.exists() && Boolean((pubSnap.data() as AppPublicConfig).initialized);
-
-          if (!isInitialized) {
-            try {
-              await bootstrapFirstAdmin({
-                uid: cred.user.uid,
-                email: cred.user.email || cleanEmail,
-                fullName:
-                  cred.user.displayName || cleanEmail.split('@')[0] || 'System Administrator',
-                councilName: 'North Harbor Local Council',
-              });
-            } catch (bootErr) {
-              if (
-                cred.user.emailVerified &&
-                cred.user.email === 'moosa.thoddoo@gmail.com'
-              ) {
-                await recoverOwnerAdminWithoutBootstrap({
-                  uid: cred.user.uid,
-                  email: cred.user.email,
-                  fullName: cred.user.displayName || 'System Administrator',
-                  councilName: 'North Harbor Local Council',
-                  ensurePublicConfig: true,
-                });
-              } else {
-                await signOut(auth).catch(() => undefined);
-                const errMsg = bootErr instanceof Error ? bootErr.message : String(bootErr);
-                throw new Error(
-                  `Your password matched, but initial workspace setup could not complete (${errMsg}). If this workspace was already created with Google, click "Sign In with Google" instead.`
-                );
-              }
-            }
-            uSnap = await getDoc(uRef);
-          } else if (
-            cred.user.emailVerified &&
-            cred.user.email === 'moosa.thoddoo@gmail.com'
-          ) {
-            await recoverOwnerAdminWithoutBootstrap({
-              uid: cred.user.uid,
-              email: cred.user.email,
-              fullName: cred.user.displayName || 'System Administrator',
-              councilName: 'North Harbor Local Council',
-              ensurePublicConfig: false,
-            });
-            uSnap = await getDoc(uRef);
-          } else {
-            await signOut(auth).catch(() => undefined);
-            if (cleanEmail === 'moosa.thoddoo@gmail.com') {
-              throw new Error(
-                'Your password matched, but this council workspace was initialized under another sign-in session. Please click "Sign In with Google" below to enter your Administrator workspace.'
-              );
-            }
-            throw new Error(
-              `Your email and password matched, but no council staff profile exists in the database for ${cleanEmail}. Ask your System Administrator to add your account in User Management.`
-            );
-          }
+        if (!uSnap.exists() && claims.role === 'administrator') {
+          await syncClaimedAdminProfileIfMissing(cred.user, claims);
+          uSnap = await getDoc(uRef);
         }
 
         if (!uSnap.exists()) {
           await signOut(auth).catch(() => undefined);
           throw new Error(
-            'Signed in to authentication, but your staff profile document could not be loaded. Please try again or use Google Sign-In.'
+            `No active council staff profile exists for ${cleanEmail}. Public self-registration is disabled—ask your System Administrator to provision your account.`
           );
         }
 
@@ -556,7 +543,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         await hydrateProfileAndRole(profile);
 
-        if (profile.role === 'administrator') {
+        if (normalizeRoleId(profile.role) === 'administrator') {
           void ensureDefaultRolesAndLookups().catch(() => undefined);
         }
 
@@ -573,7 +560,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           details: `${profile.fullName} signed in successfully.`,
           actorUid: cred.user.uid,
           actorName: profile.fullName,
-          actorRole: profile.role,
+          actorRole: normalizeRoleId(profile.role),
         }).catch(() => undefined);
       } catch (err: unknown) {
         const code = (err as { code?: string })?.code || '';
@@ -607,55 +594,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authFlowBusyRef.current = false;
       }
     },
-    [hydrateProfileAndRole]
-  );
-
-  const setupFirstAdmin = useCallback(
-    async (params: {
-      email: string;
-      password: string;
-      fullName: string;
-      councilName: string;
-      councilSubtitle?: string;
-      currencySymbol?: string;
-    }) => {
-      authFlowBusyRef.current = true;
-      try {
-        const cred = await createUserWithEmailAndPassword(
-          auth,
-          params.email.trim().toLowerCase(),
-          params.password
-        );
-        await bootstrapFirstAdmin({
-          uid: cred.user.uid,
-          email: params.email,
-          fullName: params.fullName,
-          councilName: params.councilName,
-          councilSubtitle: params.councilSubtitle,
-          currencySymbol: params.currencySymbol,
-        });
-        const uSnap = await getDoc(doc(db, 'users', cred.user.uid));
-        if (uSnap.exists()) {
-          await hydrateProfileAndRole(uSnap.data() as UserProfile);
-        }
-      } catch (err: unknown) {
-        const code = (err as { code?: string })?.code || '';
-        if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
-          throw new Error('AUTH_EMAIL_PASSWORD_DISABLED');
-        }
-        if (code === 'auth/email-already-in-use') {
-          throw new Error('This email address is already registered. Please sign in instead.');
-        }
-        if (code === 'auth/weak-password') {
-          throw new Error('Password must be at least 6 characters long.');
-        }
-        if (err instanceof Error) throw err;
-        throw new Error('Failed to create the initial Administrator account.');
-      } finally {
-        authFlowBusyRef.current = false;
-      }
-    },
-    [hydrateProfileAndRole]
+    [hydrateProfileAndRole, syncClaimedAdminProfileIfMissing]
   );
 
   const sendPasswordReset = useCallback(async (email: string) => {
@@ -706,139 +645,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const signInWithGoogle = useCallback(
-    async (councilName?: string) => {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      authFlowBusyRef.current = true;
-      try {
-        const cred = await signInWithPopup(auth, provider);
-        const user = cred.user;
-        setAuthNotice(null);
-        setProfileError(null);
+  const signInWithGoogle = useCallback(async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    authFlowBusyRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, provider);
+      const user = cred.user;
+      setAuthNotice(null);
+      setProfileError(null);
 
-        const pubSnap = await getDoc(doc(db, 'appConfig', 'public'));
-        const userRef = doc(db, 'users', user.uid);
-        let userSnap = await getDoc(userRef);
+      const tokenRes = await user.getIdTokenResult(true);
+      const claims = (tokenRes.claims ?? {}) as Record<string, unknown>;
+      setTokenClaims(claims);
 
-        if (!pubSnap.exists() || !(pubSnap.data() as AppPublicConfig).initialized) {
-          try {
-            await bootstrapFirstAdmin({
-              uid: user.uid,
-              email: user.email || 'admin@council.local',
-              fullName: user.displayName || 'System Administrator',
-              councilName: councilName?.trim() || 'North Harbor Local Council',
-            });
-          } catch (bootErr) {
-            if (user.emailVerified && user.email === 'moosa.thoddoo@gmail.com') {
-              await recoverOwnerAdminWithoutBootstrap({
-                uid: user.uid,
-                email: user.email,
-                fullName: user.displayName || 'System Administrator',
-                councilName: councilName?.trim() || 'North Harbor Local Council',
-                ensurePublicConfig: true,
-              });
-            } else {
-              throw bootErr;
-            }
-          }
-          userSnap = await getDoc(userRef);
-          if (userSnap.exists()) {
-            await hydrateProfileAndRole(userSnap.data() as UserProfile);
-          }
-          return;
-        }
-
-        if (userSnap.exists()) {
-          const profile = userSnap.data() as UserProfile;
-          if (profile.status === 'inactive') {
-            await signOut(auth);
-            throw new Error(
-              'Your account has been deactivated. Please contact your System Administrator.'
-            );
-          }
-          await hydrateProfileAndRole(profile);
-
-          void updateDoc(userRef, {
-            lastLoginAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          }).catch(() => undefined);
-
-          if (profile.role === 'administrator') {
-            void ensureDefaultRolesAndLookups().catch(() => undefined);
-          }
-
-          void recordAuditLog({
-            action: 'USER_LOGIN',
-            module: 'auth',
-            targetId: user.uid,
-            targetLabel: profile.fullName,
-            details: `${profile.fullName} signed in via Google.`,
-            actorUid: user.uid,
-            actorName: profile.fullName,
-            actorRole: profile.role,
-          }).catch(() => undefined);
-          return;
-        }
-
-        // If bootstrapped project owner email signs in via Google for the first time
-        if (user.emailVerified && user.email === 'moosa.thoddoo@gmail.com') {
-          await recoverOwnerAdminWithoutBootstrap({
-            uid: user.uid,
-            email: user.email,
-            fullName: user.displayName || 'System Administrator',
-            councilName: councilName?.trim() || 'North Harbor Local Council',
-            ensurePublicConfig: false,
-          });
-          userSnap = await getDoc(userRef);
-          if (userSnap.exists()) {
-            await hydrateProfileAndRole(userSnap.data() as UserProfile);
-          }
-          return;
-        }
-
+      if (claims.status === 'inactive') {
         await signOut(auth);
         throw new Error(
-          `No council staff account is registered for ${user.email}. Public registration is disabled—please contact your System Administrator.`
+          'Your account has been deactivated. Please contact your System Administrator.'
         );
-      } catch (err: unknown) {
-        const code = (err as { code?: string })?.code || '';
-        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          throw new Error('Google sign-in popup was closed before completing.');
-        }
-        if (code === 'auth/popup-blocked') {
+      }
+
+      const userRef = doc(db, 'users', user.uid);
+      let userSnap = await getDoc(userRef);
+
+      if (!userSnap.exists() && claims.role === 'administrator') {
+        await syncClaimedAdminProfileIfMissing(user, claims);
+        userSnap = await getDoc(userRef);
+      }
+
+      if (userSnap.exists()) {
+        const profile = userSnap.data() as UserProfile;
+        if (profile.status === 'inactive') {
+          await signOut(auth);
           throw new Error(
-            'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.'
+            'Your account has been deactivated. Please contact your System Administrator.'
           );
         }
-        if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
-          throw new Error('Google Sign-In is not enabled in your Firebase Authentication providers.');
+        await hydrateProfileAndRole(profile);
+
+        void updateDoc(userRef, {
+          lastLoginAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
+
+        if (normalizeRoleId(profile.role) === 'administrator') {
+          void ensureDefaultRolesAndLookups().catch(() => undefined);
         }
-        if (err instanceof Error) {
-          try {
-            const parsed = JSON.parse(err.message) as { error?: string };
-            if (parsed?.error) {
-              throw new Error(`Sign-in setup could not complete: ${parsed.error}`);
-            }
-          } catch (parseErr) {
-            if (parseErr instanceof Error && parseErr.message.startsWith('Sign-in setup')) {
-              throw parseErr;
-            }
-          }
-          throw err;
-        }
-        throw new Error('Unable to sign in with Google.');
-      } finally {
-        authFlowBusyRef.current = false;
+
+        void recordAuditLog({
+          action: 'USER_LOGIN',
+          module: 'auth',
+          targetId: user.uid,
+          targetLabel: profile.fullName,
+          details: `${profile.fullName} signed in via Google.`,
+          actorUid: user.uid,
+          actorName: profile.fullName,
+          actorRole: normalizeRoleId(profile.role),
+        }).catch(() => undefined);
+        return;
       }
-    },
-    [hydrateProfileAndRole]
-  );
+
+      await signOut(auth);
+      throw new Error(
+        `No active council staff account is registered for ${user.email}. Public registration is disabled—please contact your System Administrator.`
+      );
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        throw new Error('Google sign-in popup was closed before completing.');
+      }
+      if (code === 'auth/popup-blocked') {
+        throw new Error(
+          'Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.'
+        );
+      }
+      if (code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found') {
+        throw new Error('Google Sign-In is not enabled in your Firebase Authentication providers.');
+      }
+      if (err instanceof Error) throw err;
+      throw new Error('Unable to sign in with Google.');
+    } finally {
+      authFlowBusyRef.current = false;
+    }
+  }, [hydrateProfileAndRole, syncClaimedAdminProfileIfMissing]);
 
   const retryProfileLoad = useCallback(async () => {
     const user = auth.currentUser;
     if (!user) return;
     setProfileError(null);
+    const tokenRes = await user.getIdTokenResult(true);
+    const claims = (tokenRes.claims ?? {}) as Record<string, unknown>;
+    setTokenClaims(claims);
+
     const uSnap = await getDoc(doc(db, 'users', user.uid));
     if (uSnap.exists()) {
       const profile = uSnap.data() as UserProfile;
@@ -846,13 +745,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await hydrateProfileAndRole(profile);
         return;
       }
+      setProfileError('Your account status is currently inactive.');
+      return;
     }
-    await selfHealOwnerAdmin(user);
-  }, [hydrateProfileAndRole, selfHealOwnerAdmin]);
+    if (claims.role === 'administrator') {
+      await syncClaimedAdminProfileIfMissing(user, claims);
+      return;
+    }
+    setProfileError(
+      `No council staff profile exists in Firestore for ${user.email || user.uid}. Contact your System Administrator.`
+    );
+  }, [hydrateProfileAndRole, syncClaimedAdminProfileIfMissing]);
 
   const hasPermission = useCallback(
     (module: ModuleKey, action: string): boolean => {
-      if (!userProfile) return false;
+      if (!userProfile || userProfile.status !== 'active') return false;
       const resolvedRoleId = normalizeRoleId(userProfile.role);
       if (resolvedRoleId === 'administrator') return true;
       const roleObj =
@@ -872,6 +779,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         firebaseUser,
         userProfile,
         roleDefinition,
+        tokenClaims,
         appConfig,
         authLoading,
         configLoading,
@@ -883,7 +791,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         staySignedIn,
         signIn,
         signInWithGoogle,
-        setupFirstAdmin,
         sendPasswordReset,
         changePassword,
         logout,

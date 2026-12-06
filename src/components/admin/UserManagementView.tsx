@@ -7,11 +7,11 @@ import {
   CheckCircle2,
   AlertCircle,
   Pencil,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   collection,
   doc,
-  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -35,20 +35,20 @@ import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowAc
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import { StatusPill } from '@/src/components/common/StatusBadge';
 import { exportRowsToFile, formatDate } from '@/src/utils/dateFormat';
-import type {
-  MasterLookup,
-  RoleId,
-  UserDirectoryEntry,
-  UserProfile,
-} from '@/src/types/inventory';
+import type { MasterLookup, RoleId, UserProfile } from '@/src/types/inventory';
 
 interface UserManagementViewProps {
   departments: MasterLookup[];
 }
 
 export function UserManagementView({ departments }: UserManagementViewProps) {
-  const { userProfile, appConfig, sendPasswordReset } = useAuth();
+  const { userProfile, appConfig, sendPasswordReset, hasPermission } = useAuth();
   const { showToast } = useToast();
+
+  const canManageUsers =
+    userProfile?.role === 'administrator' || hasPermission('administration', 'manageUsers');
+  const dateFmt = appConfig.dateFormat ?? 'DD MMM YYYY';
+  const tz = appConfig.timeZone ?? 'Indian/Maldives';
 
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
@@ -80,48 +80,29 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
   const [statusTarget, setStatusTarget] = useState<UserProfile | null>(null);
   const [togglingStatus, setTogglingStatus] = useState(false);
 
+  // Real-time collection listener on `users` for authorized administrators (replaces N+1 getDoc reads)
   React.useEffect(() => {
-    const q = query(collection(db, 'userDirectory'), where('orgId', '==', 'council'));
+    if (!canManageUsers) {
+      setUsers([]);
+      setLoadingUsers(false);
+      return;
+    }
+    const q = query(collection(db, 'users'), where('orgId', '==', 'council'));
     const unsub = onSnapshot(
       q,
-      async (snap) => {
-        const dirEntries = snap.docs.map((d) => d.data() as UserDirectoryEntry);
-        const profiles = await Promise.all(
-          dirEntries.map(async (entry) => {
-            try {
-              const userSnap = await getDoc(doc(db, 'users', entry.uid));
-              if (userSnap.exists()) {
-                return userSnap.data() as UserProfile;
-              }
-            } catch {
-              // Fall back to directory entry if profile get fails
-            }
-            return {
-              uid: entry.uid,
-              email: '—',
-              fullName: entry.fullName,
-              role: entry.role,
-              departmentId: entry.departmentId,
-              departmentName: entry.departmentName,
-              status: entry.status,
-              isSample: entry.isSample,
-              orgId: entry.orgId,
-              createdAt: entry.updatedAt,
-              updatedAt: entry.updatedAt,
-            } satisfies UserProfile;
-          })
-        );
+      (snap) => {
+        const profiles = snap.docs.map((d) => d.data() as UserProfile);
         profiles.sort((a, b) => a.fullName.localeCompare(b.fullName));
         setUsers(profiles);
         setLoadingUsers(false);
       },
       (err) => {
-        console.error('Error loading user directory:', err);
+        console.error('Error loading staff accounts:', err);
         setLoadingUsers(false);
       }
     );
     return () => unsub();
-  }, []);
+  }, [canManageUsers]);
 
   const activeCount = useMemo(() => users.filter((u) => u.status === 'active').length, [users]);
   const inactiveCount = useMemo(() => users.filter((u) => u.status !== 'active').length, [users]);
@@ -183,9 +164,11 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
     setModalOpen(true);
   };
 
+  const isEditingSelf = Boolean(editingUser && editingUser.uid === userProfile?.uid);
+
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userProfile) return;
+    if (!userProfile || !canManageUsers) return;
     setFormError(null);
 
     const cleanName = fullName.trim();
@@ -197,21 +180,27 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
       return;
     }
 
+    if (editingUser && isEditingSelf && role !== editingUser.role) {
+      setFormError('Administrators cannot downgrade or change their own role.');
+      return;
+    }
+
     setSavingUser(true);
     try {
       if (editingUser) {
+        const effectiveRole = isEditingSelf ? editingUser.role : role;
         const batch = writeBatch(db);
         const now = serverTimestamp();
         batch.update(doc(db, 'users', editingUser.uid), {
           fullName: cleanName,
-          role,
+          role: effectiveRole,
           departmentId: dept?.id || editingUser.departmentId,
           departmentName: dept?.name || editingUser.departmentName,
           updatedAt: now,
         });
         batch.update(doc(db, 'userDirectory', editingUser.uid), {
           fullName: cleanName,
-          role,
+          role: effectiveRole,
           departmentId: dept?.id || editingUser.departmentId,
           departmentName: dept?.name || editingUser.departmentName,
           updatedAt: now,
@@ -223,7 +212,15 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
           module: 'administration',
           targetId: editingUser.uid,
           targetLabel: cleanName,
-          details: `Updated user ${cleanName} (${role}, ${dept?.name}).`,
+          previousValues: JSON.stringify({
+            role: editingUser.role,
+            dept: editingUser.departmentName,
+          }).slice(0, 500),
+          newValues: JSON.stringify({
+            role: effectiveRole,
+            dept: dept?.name || editingUser.departmentName,
+          }).slice(0, 500),
+          details: `Updated user ${cleanName} (${effectiveRole}, ${dept?.name}).`,
           actorUid: userProfile.uid,
           actorName: userProfile.fullName,
           actorRole: userProfile.role,
@@ -252,7 +249,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
           fullName: cleanName,
           role,
           departmentId: dept?.id || 'dept_admin',
-          departmentName: dept?.name || 'Administration & Secretariat',
+          departmentName: dept?.name || 'Admin',
           status: 'active',
           isSample: false,
           orgId: 'council',
@@ -265,7 +262,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
           fullName: cleanName,
           role,
           departmentId: dept?.id || 'dept_admin',
-          departmentName: dept?.name || 'Administration & Secretariat',
+          departmentName: dept?.name || 'Admin',
           status: 'active',
           isSample: false,
           orgId: 'council',
@@ -278,6 +275,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
           module: 'administration',
           targetId: newUid,
           targetLabel: cleanName,
+          newValues: JSON.stringify({ email: cleanEmail, role, dept: dept?.name }).slice(0, 500),
           details: `Provisioned staff account ${cleanEmail} with role ${role}.`,
           actorUid: userProfile.uid,
           actorName: userProfile.fullName,
@@ -295,7 +293,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
   };
 
   const handleToggleStatus = async () => {
-    if (!statusTarget || !userProfile) return;
+    if (!statusTarget || !userProfile || statusTarget.uid === userProfile.uid) return;
     setTogglingStatus(true);
     const nextStatus = statusTarget.status === 'active' ? 'inactive' : 'active';
     try {
@@ -316,6 +314,8 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
         module: 'administration',
         targetId: statusTarget.uid,
         targetLabel: statusTarget.fullName,
+        previousValues: JSON.stringify({ status: statusTarget.status }),
+        newValues: JSON.stringify({ status: nextStatus }),
         details: `${nextStatus === 'inactive' ? 'Deactivated' : 'Reactivated'} account for ${statusTarget.fullName}.`,
         actorUid: userProfile.uid,
         actorName: userProfile.fullName,
@@ -370,7 +370,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
         Role: roleLabel,
         Department: u.departmentName,
         Status: u.status === 'active' ? 'Active' : 'Inactive',
-        'Last Login': formatDate(u.lastLoginAt),
+        'Last Login': formatDate(u.lastLoginAt, dateFmt, tz),
       };
     });
     exportRowsToFile(rows, 'Staff Accounts', 'council-staff-accounts', format, appConfig.councilName);
@@ -379,6 +379,13 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
 
   return (
     <div className="space-y-6">
+      <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-xs text-slate-700 dark:border-teal-900/60 dark:bg-teal-950/35 dark:text-slate-300">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0F9D8A]" strokeWidth={1.75} />
+        <p>
+          <strong>Role &amp; Claim Governance:</strong> When Cloud Functions are deployed, role and deactivation changes automatically update Firebase Auth Custom Claims and revoke active refresh tokens immediately. Self-role modification and permanent deletion are disabled.
+        </p>
+      </div>
+
       {/* Staff Accounts Card */}
       <section className="erp-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-6 py-5 dark:border-slate-800">
@@ -484,6 +491,11 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                       {visibleColumns.name && (
                         <td className="px-6 py-3.5 font-medium text-slate-900 dark:text-slate-100">
                           {u.fullName}
+                          {isSelf && (
+                            <span className="ml-2 text-[11px] font-normal text-[#0F9D8A]">
+                              (You)
+                            </span>
+                          )}
                           {u.isSample && (
                             <span className="ml-2 text-[11px] font-normal text-slate-400">
                               (Sample)
@@ -525,7 +537,7 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                       )}
                       {visibleColumns.lastLogin && (
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {formatDate(u.lastLoginAt)}
+                          {formatDate(u.lastLoginAt, dateFmt, tz)}
                         </td>
                       )}
                       <td className="whitespace-nowrap px-6 py-3.5 text-right">
@@ -654,8 +666,9 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                 </label>
                 <select
                   value={role}
+                  disabled={isEditingSelf}
                   onChange={(e) => setRole(e.target.value as RoleId)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {DEFAULT_ROLES.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -663,6 +676,11 @@ export function UserManagementView({ departments }: UserManagementViewProps) {
                     </option>
                   ))}
                 </select>
+                {isEditingSelf && (
+                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                    You cannot modify your own administrator role to prevent lockout.
+                  </p>
+                )}
               </div>
 
               <div>

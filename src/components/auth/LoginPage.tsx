@@ -11,10 +11,9 @@ import {
   ExternalLink,
   Sun,
   Moon,
-  Building2,
-  User as UserIcon,
   PackageCheck,
   FileCheck2,
+  Terminal,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -22,9 +21,9 @@ import { useToast } from '@/src/context/ToastContext';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { FIREBASE_PROJECT_ID } from '@/src/firebase/client';
 
-type AuthPanelMode = 'login' | 'forgot' | 'first_setup';
+type AuthPanelMode = 'login' | 'forgot' | 'provisioning_help';
 
-const APP_VERSION = 'v1.0.0';
+const APP_VERSION = 'v2.0.0';
 
 export function LoginPage() {
   const {
@@ -37,7 +36,6 @@ export function LoginPage() {
     retryProfileLoad,
     signIn,
     signInWithGoogle,
-    setupFirstAdmin,
     sendPasswordReset,
     logout,
     getLockoutRemainingMs,
@@ -48,9 +46,6 @@ export function LoginPage() {
   const [mode, setMode] = useState<AuthPanelMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [councilName, setCouncilName] = useState('North Harbor Local Council');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -59,7 +54,7 @@ export function LoginPage() {
   const [lockRemainingMs, setLockRemainingMs] = useState(0);
 
   useEffect(() => {
-    if (!configLoading && appConfig.initialized && mode === 'first_setup') {
+    if (!configLoading && appConfig.initialized && mode === 'provisioning_help') {
       setMode('login');
     }
   }, [configLoading, appConfig.initialized, mode]);
@@ -109,60 +104,6 @@ export function LoginPage() {
     }
   };
 
-  const handleFirstSetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setShowProviderGuide(false);
-
-    if (!councilName.trim() || councilName.trim().length < 2) {
-      setErrorMsg('Please enter your Local Council name.');
-      return;
-    }
-    if (!fullName.trim() || fullName.trim().length < 2) {
-      setErrorMsg('Please enter the Administrator full name.');
-      return;
-    }
-    if (!email.trim() || !email.includes('@')) {
-      setErrorMsg('Please enter a valid official email address.');
-      return;
-    }
-    if (password.length < 8) {
-      setErrorMsg('Administrator password must be at least 8 characters long.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg('Passwords do not match.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await setupFirstAdmin({
-        email,
-        password,
-        fullName,
-        councilName,
-      });
-      showToast(
-        'Council System Initialized',
-        'success',
-        'Administrator account created and permissions configured.'
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Initial setup failed.';
-      if (msg === 'AUTH_EMAIL_PASSWORD_DISABLED') {
-        setShowProviderGuide(true);
-        setErrorMsg(
-          'Email/Password sign-in must be enabled in Firebase Authentication before creating the Administrator account.'
-        );
-      } else {
-        setErrorMsg(msg);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -196,7 +137,7 @@ export function LoginPage() {
     clearAuthNotice();
     setSubmitting(true);
     try {
-      await signInWithGoogle(councilName);
+      await signInWithGoogle();
       showToast('Signed in', 'success', 'Welcome to the council inventory workspace.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to sign in with Google.');
@@ -209,9 +150,8 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F7FA] dark:bg-slate-950 lg:flex-row">
-      {/* Left 55%: Deep Navy Civic Identity Panel with Subtle Geometric Pattern */}
+      {/* Left 55%: Deep Navy Civic Identity Panel */}
       <div className="relative flex flex-col justify-between overflow-hidden bg-[#0F2A4A] px-8 py-10 text-white lg:w-[55%] lg:px-16 lg:py-14">
-        {/* Subtle geometric architectural SVG pattern */}
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]"
@@ -219,18 +159,8 @@ export function LoginPage() {
         >
           <defs>
             <pattern id="civic-geo" width="64" height="64" patternUnits="userSpaceOnUse">
-              <path
-                d="M 64 0 L 0 0 0 64"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeWidth="1"
-              />
-              <path
-                d="M 0 64 L 64 0"
-                fill="none"
-                stroke="#0F9D8A"
-                strokeWidth="0.75"
-              />
+              <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#FFFFFF" strokeWidth="1" />
+              <path d="M 0 64 L 64 0" fill="none" stroke="#0F9D8A" strokeWidth="0.75" />
               <circle cx="32" cy="32" r="2" fill="#FFFFFF" />
             </pattern>
           </defs>
@@ -245,7 +175,7 @@ export function LoginPage() {
           />
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#0F9D8A]">
-              Municipal Supply Chain &amp; Asset Portal
+              Maldives Local Council Supply &amp; Asset Portal
             </p>
             <h1 className="mt-0.5 text-xl font-semibold tracking-tight text-white sm:text-2xl">
               {appConfig.councilName}
@@ -262,11 +192,10 @@ export function LoginPage() {
             Transparent council stock control, procurement &amp; audit governance.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-            Centralized inventory management engineered for municipal departments, stores
-            custodians, and executive oversight.
+            Centralized inventory management engineered for Maldives council departments, stores
+            custodians, finance officers, and executive oversight.
           </p>
 
-          {/* 3 Feature Highlights with Lucide Icons */}
           <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F9D8A]/20 text-[#0F9D8A]">
@@ -274,7 +203,7 @@ export function LoginPage() {
               </div>
               <p className="mt-3 text-sm font-semibold text-white">Role-Based Access</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Permissions and cost valuation visibility enforced per council rank.
+                Server-verified permissions and valuation visibility enforced per council rank.
               </p>
             </div>
 
@@ -284,7 +213,7 @@ export function LoginPage() {
               </div>
               <p className="mt-3 text-sm font-semibold text-white">Verified Stock &amp; POs</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Mandatory purchase order records and dual-custody issuance logs.
+                Atomic stock ledger updates, PO document tracking, and dual-custody issuances.
               </p>
             </div>
 
@@ -294,7 +223,7 @@ export function LoginPage() {
               </div>
               <p className="mt-3 text-sm font-semibold text-white">Immutable Trail</p>
               <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                Permanent, tamper-proof ledger with automatic 30-minute session lock.
+                Zero-deletion records, Maldivian time (UTC+5), and 30-minute inactivity lock.
               </p>
             </div>
           </div>
@@ -349,7 +278,7 @@ export function LoginPage() {
               </p>
               <p className="mt-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
                 {profileError ||
-                  'Your authentication succeeded, but your council staff profile is still waiting to load or initialize.'}
+                  'Your authentication succeeded, but no active council staff profile was found for this account.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
@@ -366,7 +295,7 @@ export function LoginPage() {
                   }}
                   className="rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
                 >
-                  {submitting ? 'Opening Workspace...' : 'Enter Workspace'}
+                  {submitting ? 'Verifying...' : 'Retry Access Check'}
                 </button>
                 <button
                   type="button"
@@ -426,183 +355,57 @@ export function LoginPage() {
               <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
               <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800/60" />
             </div>
-          ) : mode === 'first_setup' ? (
+          ) : mode === 'provisioning_help' ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
-              {!appConfig.initialized && (
-                <div className="mb-6 flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setErrorMsg(null);
-                    }}
-                    className="flex-1 rounded-md px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('first_setup');
-                      setErrorMsg(null);
-                    }}
-                    className="flex-1 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] shadow-xs dark:bg-slate-900 dark:text-teal-300"
-                  >
-                    First-Time Admin Setup
-                  </button>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 text-[#0F9D8A]">
-                <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-                <span className="text-xs font-semibold uppercase tracking-wider">
-                  Initial Provisioning
-                </span>
-              </div>
-              <h3 className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                Create Administrator Account
-              </h3>
-              <p className="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-                Configure your council office profile and founding Administrator login.
-              </p>
-
-              <form onSubmit={handleFirstSetup} className="mt-6 space-y-4">
-                <div>
-                  <label
-                    htmlFor="setup-council"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Council Office Name
-                  </label>
-                  <div className="relative mt-1.5">
-                    <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                    <input
-                      id="setup-council"
-                      type="text"
-                      required
-                      value={councilName}
-                      onChange={(e) => setCouncilName(e.target.value)}
-                      placeholder="e.g. North Harbor Local Council"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="setup-fullname"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Administrator Full Name
-                  </label>
-                  <div className="relative mt-1.5">
-                    <UserIcon className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                    <input
-                      id="setup-fullname"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Ahmed Moosa"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="setup-email"
-                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                  >
-                    Official Email Address
-                  </label>
-                  <div className="relative mt-1.5">
-                    <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                    <input
-                      id="setup-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@council.gov.local"
-                      className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="setup-password"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      Password (min 8 chars)
-                    </label>
-                    <div className="relative mt-1.5">
-                      <Lock className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" strokeWidth={1.75} />
-                      <input
-                        id="setup-password"
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        minLength={8}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-9 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((v) => !v)}
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" strokeWidth={1.75} /> : <Eye className="h-4 w-4" strokeWidth={1.75} />}
-                      </button>
-                    </div>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="setup-confirm"
-                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      Confirm Password
-                    </label>
-                    <input
-                      id="setup-confirm"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="mt-2 w-full rounded-lg bg-[#0F2A4A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
-                >
-                  {submitting ? 'Initializing Council System...' : 'Initialize & Sign In as Admin'}
-                </button>
-              </form>
-
-              <div className="my-4 flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-                <span className="text-xs font-medium text-slate-400">or</span>
-                <div className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
-              </div>
-
               <button
                 type="button"
-                disabled={submitting}
-                onClick={handleGoogleSignIn}
-                className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:hover:bg-slate-800"
+                onClick={() => setMode('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F9D8A] hover:text-[#0D8777]"
               >
-                <GoogleMark />
-                Initialize with Google Account
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Back to Sign In
               </button>
+
+              <div className="mt-4 flex items-center gap-2 text-[#0F2A4A] dark:text-teal-300">
+                <Terminal className="h-4 w-4" strokeWidth={1.75} />
+                <span className="text-xs font-semibold uppercase tracking-wider">
+                  Trusted Initial Setup
+                </span>
+              </div>
+              <h3 className="mt-2 text-xl font-semibold text-slate-900 dark:text-slate-100">
+                Server-Side Administrator Provisioning
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                For security, public first-administrator self-registration in the browser is
+                disabled. The founding System Administrator must be provisioned via a trusted
+                server-side process:
+              </p>
+              <ol className="mt-4 list-decimal space-y-2.5 pl-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                <li>
+                  <strong>Option A (Admin CLI Script):</strong> Run{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                    node scripts/provision-admin.mjs
+                  </code>{' '}
+                  using a Firebase Admin service account to create the administrator account, set
+                  the{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                    role: administrator
+                  </code>{' '}
+                  custom claim, and lock{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                    system/bootstrap
+                  </code>
+                  .
+                </li>
+                <li>
+                  <strong>Option B (Cloud Function):</strong> Deploy the{' '}
+                  <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-slate-800">
+                    bootstrapInitialAdmin
+                  </code>{' '}
+                  function with a secret bootstrap token and invoke it once.
+                </li>
+                <li>Return here and sign in with your provisioned Administrator credentials.</li>
+              </ol>
             </div>
           ) : mode === 'forgot' ? (
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
@@ -652,7 +455,7 @@ export function LoginPage() {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@council.gov.local"
+                      placeholder="name@council.gov.mv"
                       className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -669,26 +472,18 @@ export function LoginPage() {
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-8">
               {!appConfig.initialized && (
-                <div className="mb-6 flex rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+                <div className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <p className="font-semibold">Workspace Initialization Pending</p>
+                  <p className="mt-1 leading-relaxed">
+                    First administrator setup is restricted to server-side provisioning to prevent
+                    unauthorized account claims.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setErrorMsg(null);
-                    }}
-                    className="flex-1 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] shadow-xs dark:bg-slate-900 dark:text-teal-300"
+                    onClick={() => setMode('provisioning_help')}
+                    className="mt-2 font-semibold text-[#0F2A4A] underline underline-offset-2 dark:text-teal-300"
                   >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('first_setup');
-                      setErrorMsg(null);
-                    }}
-                    className="flex-1 rounded-md px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
-                  >
-                    First-Time Admin Setup
+                    View Administrator Provisioning Instructions
                   </button>
                 </div>
               )}
@@ -717,7 +512,7 @@ export function LoginPage() {
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@council.gov.local"
+                      placeholder="name@council.gov.mv"
                       className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none focus:ring-2 focus:ring-[#0F9D8A]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
@@ -803,7 +598,7 @@ export function LoginPage() {
 
         <footer className="mx-auto flex w-full max-w-md items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
           <span>CivicStore {APP_VERSION}</span>
-          <span>Authorised users only</span>
+          <span>Authorised council officers only</span>
         </footer>
       </div>
     </div>

@@ -1,13 +1,29 @@
 import React, { useEffect, useState } from 'react';
-import { X, RefreshCw, Upload, Trash2, AlertCircle, FileText, CheckCircle2 } from 'lucide-react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import {
+  X,
+  RefreshCw,
+  Upload,
+  Trash2,
+  AlertCircle,
+  FileText,
+  CheckCircle2,
+} from 'lucide-react';
+import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/firebase/client';
-import { recordAuditLog } from '@/src/firebase/seedService';
+import {
+  computeStockDelta,
+  createItemWithInitialStock,
+  generateIdempotencyKey,
+  makeEntityId,
+} from '@/src/firebase/stockService';
+import {
+  deleteStorageObjectSafe,
+  uploadCouncilFile,
+  validateUploadFile,
+} from '@/src/firebase/storageService';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import { generateItemCode } from '@/src/utils/dateFormat';
-import { compressImageToDataUrl } from '@/src/utils/imageCompress';
-import { readDocumentToDataUrl } from '@/src/utils/fileAttachment';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import type { ItemWithCost, MasterLookup } from '@/src/types/inventory';
 
@@ -44,13 +60,24 @@ export function ItemFormModal({
   const [locationId, setLocationId] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [poNumber, setPoNumber] = useState('');
+
+  // PO Document state (Firebase Storage file + existing metadata)
+  const [poSelectedFile, setPoSelectedFile] = useState<File | null>(null);
   const [poFileName, setPoFileName] = useState('');
+  const [poFileUrl, setPoFileUrl] = useState('');
+  const [poStoragePath, setPoStoragePath] = useState('');
   const [poFileDataUrl, setPoFileDataUrl] = useState('');
-  const [poReading, setPoReading] = useState(false);
+  const [poMimeType, setPoMimeType] = useState('');
+  const [poFileSize, setPoFileSize] = useState<number | undefined>(undefined);
+
+  // Item photo state
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
+  const [photoStoragePath, setPhotoStoragePath] = useState('');
+
   const [unitCost, setUnitCost] = useState('0');
   const [trackExpiry, setTrackExpiry] = useState(false);
   const [expiryDate, setExpiryDate] = useState('');
-  const [photoUrl, setPhotoUrl] = useState('');
   const [qtyChangeReason, setQtyChangeReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -62,6 +89,9 @@ export function ItemFormModal({
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
+    setPoSelectedFile(null);
+    setPhotoFile(null);
+
     if (editingItem) {
       setName(editingItem.name);
       setItemCode(editingItem.itemCode);
@@ -74,11 +104,16 @@ export function ItemFormModal({
       setSupplierName(editingItem.supplierName || '');
       setPoNumber(editingItem.poNumber || '');
       setPoFileName(editingItem.poFileName || '');
+      setPoFileUrl(editingItem.poFileUrl || '');
+      setPoStoragePath(editingItem.poStoragePath || '');
       setPoFileDataUrl(editingItem.poFileDataUrl || '');
+      setPoMimeType(editingItem.poMimeType || '');
+      setPoFileSize(editingItem.poFileSize);
       setUnitCost(String(editingItem.unitCost ?? 0));
       setTrackExpiry(editingItem.trackExpiry);
       setExpiryDate(editingItem.expiryDate || '');
-      setPhotoUrl(editingItem.photoUrl || '');
+      setPhotoPreviewUrl(editingItem.photoUrl || '');
+      setPhotoStoragePath(editingItem.photoStoragePath || '');
       setQtyChangeReason('');
     } else {
       const defaultCat = activeCategories[0];
@@ -94,11 +129,16 @@ export function ItemFormModal({
       setSupplierName('');
       setPoNumber('');
       setPoFileName('');
+      setPoFileUrl('');
+      setPoStoragePath('');
       setPoFileDataUrl('');
+      setPoMimeType('');
+      setPoFileSize(undefined);
       setUnitCost('0');
       setTrackExpiry(false);
       setExpiryDate('');
-      setPhotoUrl('');
+      setPhotoPreviewUrl('');
+      setPhotoStoragePath('');
       setQtyChangeReason('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,34 +168,38 @@ export function ItemFormModal({
     setItemCode(generateItemCode(cat?.name || 'Item', existingCodes));
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      const compressed = await compressImageToDataUrl(file, 480, 0.78);
-      setPhotoUrl(compressed);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to process image.');
-    }
-  };
-
-  const handlePoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setErrorMsg(null);
-    setPoReading(true);
     try {
-      const { fileName, dataUrl } = await readDocumentToDataUrl(file, 'Purchase Order');
-      setPoFileName(fileName);
-      setPoFileDataUrl(dataUrl);
+      validateUploadFile(file, { imagesOnly: true });
+      setPhotoFile(file);
+      const preview = URL.createObjectURL(file);
+      setPhotoPreviewUrl(preview);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to process Purchase Order file.');
-    } finally {
-      setPoReading(false);
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid photo file.');
     }
   };
 
+  const handlePoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg(null);
+    try {
+      const { mimeType } = validateUploadFile(file);
+      setPoSelectedFile(file);
+      setPoFileName(file.name.slice(0, 140));
+      setPoMimeType(mimeType);
+      setPoFileSize(file.size);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid Purchase Order file.');
+    }
+  };
+
+  const hasPoAttachment = Boolean(poSelectedFile || poFileUrl || poFileDataUrl);
   const qtyChanged = editingItem ? Number(currentQty) !== editingItem.currentQty : false;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -168,6 +212,7 @@ export function ItemFormModal({
     const qtyNum = Number(currentQty);
     const reorderNum = Number(reorderLevel);
     const costNum = Number(unitCost || '0');
+    const cleanPo = poNumber.trim().slice(0, 64);
 
     if (cleanName.length < 2) {
       setErrorMsg('Item name must be at least 2 characters.');
@@ -208,7 +253,11 @@ export function ItemFormModal({
       setErrorMsg('Please state a reason for changing the current stock quantity.');
       return;
     }
-    if (!editingItem && !poFileDataUrl) {
+    if (!editingItem && !cleanPo) {
+      setErrorMsg('PO Number is mandatory when adding a new item.');
+      return;
+    }
+    if (!editingItem && !poSelectedFile) {
       setErrorMsg('Uploading the Purchase Order (PO) document is mandatory when adding a new item.');
       return;
     }
@@ -217,124 +266,191 @@ export function ItemFormModal({
     const unitObj = units.find((u) => u.id === unitId);
     const locObj = locations.find((l) => l.id === locationId);
 
+    const itemId = editingItem?.id || makeEntityId('itm');
+    const uploadedPaths: string[] = [];
+
     setSubmitting(true);
     try {
-      const batch = writeBatch(db);
-      const now = serverTimestamp();
-      const itemId =
-        editingItem?.id ||
-        `itm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      let finalPoFileName = poFileName.trim().slice(0, 140);
+      let finalPoStoragePath = poStoragePath;
+      let finalPoFileUrl = poFileUrl;
+      let finalPoMimeType = poMimeType;
+      let finalPoFileSize = poFileSize;
+      let finalPoDataUrl = poFileDataUrl;
 
-      const payload: Record<string, unknown> = {
-        id: itemId,
-        itemCode: cleanCode,
-        name: cleanName,
-        categoryId,
-        categoryName: catObj?.name || 'General',
-        unitId,
-        unitName: unitObj?.name || 'Unit',
-        currentQty: qtyNum,
-        reorderLevel: reorderNum,
-        locationId,
-        locationName: locObj?.name || 'Main Store',
-        trackExpiry,
-        isArchived: editingItem ? editingItem.isArchived : false,
-        isSample: editingItem ? editingItem.isSample : false,
-        orgId: 'council',
-        createdByUid: editingItem ? editingItem.createdByUid : userProfile.uid,
-        updatedByUid: userProfile.uid,
-        createdAt: editingItem ? editingItem.createdAt : now,
-        updatedAt: now,
-      };
+      if (poSelectedFile) {
+        const uploadedPo = await uploadCouncilFile({
+          file: poSelectedFile,
+          folder: 'purchase-orders',
+          recordId: itemId,
+        });
+        uploadedPaths.push(uploadedPo.storagePath);
+        finalPoFileName = uploadedPo.fileName;
+        finalPoStoragePath = uploadedPo.storagePath;
+        finalPoFileUrl = uploadedPo.downloadUrl;
+        finalPoMimeType = uploadedPo.mimeType;
+        finalPoFileSize = uploadedPo.sizeBytes;
+        finalPoDataUrl = '';
+      }
 
-      const cleanPo = poNumber.trim().slice(0, 64);
-      const cleanPoFileName = poFileName.trim().slice(0, 140);
+      let finalPhotoUrl = editingItem?.photoUrl || '';
+      let finalPhotoPath = photoStoragePath;
+      if (photoFile) {
+        const uploadedPhoto = await uploadCouncilFile({
+          file: photoFile,
+          folder: 'item-photos',
+          recordId: itemId,
+          imagesOnly: true,
+        });
+        uploadedPaths.push(uploadedPhoto.storagePath);
+        finalPhotoUrl = uploadedPhoto.downloadUrl;
+        finalPhotoPath = uploadedPhoto.storagePath;
+      } else if (!photoPreviewUrl) {
+        finalPhotoUrl = '';
+        finalPhotoPath = '';
+      }
 
-      if (description.trim()) payload.description = description.trim().slice(0, 600);
-      if (supplierName.trim()) payload.supplierName = supplierName.trim().slice(0, 120);
-      if (cleanPo) payload.poNumber = cleanPo;
-      if (cleanPoFileName) payload.poFileName = cleanPoFileName;
-      if (poFileDataUrl) payload.poFileDataUrl = poFileDataUrl;
-      if (trackExpiry && expiryDate) payload.expiryDate = expiryDate;
-      if (photoUrl) payload.photoUrl = photoUrl;
-
-      batch.set(doc(db, 'items', itemId), payload, { merge: false });
-
-      if (canViewCosts || !editingItem) {
-        batch.set(doc(db, 'itemCosts', itemId), {
+      if (!editingItem) {
+        await createItemWithInitialStock({
           itemId,
+          itemCode: cleanCode,
+          name: cleanName,
+          categoryId,
+          categoryName: catObj?.name || 'General',
+          description: description.trim(),
+          unitId,
+          unitName: unitObj?.name || 'Unit',
+          initialQty: qtyNum,
+          reorderLevel: reorderNum,
+          locationId,
+          locationName: locObj?.name || 'Main Store',
+          supplierName: supplierName.trim(),
+          poNumber: cleanPo,
+          poFileName: finalPoFileName,
+          poStoragePath: finalPoStoragePath || undefined,
+          poFileUrl: finalPoFileUrl || undefined,
+          poMimeType: finalPoMimeType || undefined,
+          poFileSize: finalPoFileSize,
+          trackExpiry,
+          expiryDate: trackExpiry ? expiryDate : undefined,
+          photoUrl: finalPhotoUrl || undefined,
+          photoStoragePath: finalPhotoPath || undefined,
           unitCost: canViewCosts ? costNum : 0,
-          isSample: editingItem ? editingItem.isSample : false,
-          orgId: 'council',
-          updatedByUid: userProfile.uid,
-          updatedAt: now,
+          saveUnitCost: true,
+          actorUid: userProfile.uid,
+          actorName: userProfile.fullName,
+          actorRole: userProfile.role,
+          idempotencyKey: generateIdempotencyKey('item_create'),
+        });
+      } else {
+        await runTransaction(db, async (tx) => {
+          const itemRef = doc(db, 'items', editingItem.id);
+          const snap = await tx.get(itemRef);
+          if (!snap.exists()) {
+            throw new Error('Item record no longer exists.');
+          }
+          const liveItem = snap.data() as ItemWithCost;
+          const liveQtyChanged = qtyNum !== liveItem.currentQty;
+          const now = serverTimestamp();
+
+          let movId: string | undefined;
+          let deltaInfo: ReturnType<typeof computeStockDelta> | null = null;
+          if (liveQtyChanged) {
+            deltaInfo = computeStockDelta('adjustment', liveItem.currentQty, qtyNum);
+            movId = makeEntityId('mov');
+          }
+
+          const updates: Record<string, unknown> = {
+            itemCode: cleanCode,
+            name: cleanName,
+            categoryId,
+            categoryName: catObj?.name || liveItem.categoryName,
+            description: description.trim().slice(0, 600),
+            unitId,
+            unitName: unitObj?.name || liveItem.unitName,
+            currentQty: qtyNum,
+            reorderLevel: reorderNum,
+            locationId,
+            locationName: locObj?.name || liveItem.locationName,
+            supplierName: supplierName.trim().slice(0, 120),
+            poNumber: cleanPo,
+            trackExpiry,
+            expiryDate: trackExpiry ? expiryDate : '',
+            updatedByUid: userProfile.uid,
+            updatedAt: now,
+          };
+
+          if (finalPoFileName) updates.poFileName = finalPoFileName;
+          if (finalPoStoragePath) updates.poStoragePath = finalPoStoragePath;
+          if (finalPoFileUrl) updates.poFileUrl = finalPoFileUrl;
+          if (finalPoMimeType) updates.poMimeType = finalPoMimeType;
+          if (typeof finalPoFileSize === 'number') updates.poFileSize = finalPoFileSize;
+          if (finalPoDataUrl) updates.poFileDataUrl = finalPoDataUrl;
+          if (finalPhotoUrl) updates.photoUrl = finalPhotoUrl;
+          if (finalPhotoPath) updates.photoStoragePath = finalPhotoPath;
+          if (movId) updates.lastMovementId = movId;
+
+          tx.update(itemRef, updates);
+
+          if (canViewCosts) {
+            tx.set(doc(db, 'itemCosts', editingItem.id), {
+              itemId: editingItem.id,
+              unitCost: costNum,
+              isSample: Boolean(editingItem.isSample),
+              orgId: 'council',
+              updatedByUid: userProfile.uid,
+              updatedAt: now,
+            });
+          }
+
+          if (movId && deltaInfo) {
+            tx.set(doc(db, 'stockMovements', movId), {
+              id: movId,
+              itemId: editingItem.id,
+              itemCode: cleanCode,
+              itemName: cleanName,
+              movementType: 'adjustment',
+              quantityChange: deltaInfo.quantityChange,
+              previousQty: deltaInfo.previousQty,
+              newQty: deltaInfo.newQty,
+              unitName: unitObj?.name || liveItem.unitName,
+              reason: qtyChangeReason.trim(),
+              performedByUid: userProfile.uid,
+              performedByName: userProfile.fullName,
+              effectiveDate: new Date().toISOString().slice(0, 10),
+              isSample: false,
+              orgId: 'council',
+              createdAt: now,
+            });
+          }
+
+          const audId = makeEntityId('aud');
+          tx.set(doc(db, 'auditLogs', audId), {
+            id: audId,
+            action: 'ITEM_UPDATED',
+            module: 'inventory',
+            targetId: editingItem.id,
+            targetLabel: `${cleanCode} — ${cleanName}`,
+            ...(cleanPo ? { referenceNo: cleanPo } : {}),
+            ...(liveQtyChanged ? { reason: qtyChangeReason.trim() } : {}),
+            previousValues: JSON.stringify({
+              qty: liveItem.currentQty,
+              location: liveItem.locationName,
+            }).slice(0, 500),
+            newValues: JSON.stringify({
+              qty: qtyNum,
+              location: locObj?.name || liveItem.locationName,
+            }).slice(0, 500),
+            details: `Updated item ${cleanName} (${cleanCode}).`,
+            actorUid: userProfile.uid,
+            actorName: userProfile.fullName,
+            actorRole: userProfile.role,
+            isSample: false,
+            orgId: 'council',
+            createdAt: now,
+          });
         });
       }
-
-      if (!editingItem && qtyNum > 0) {
-        const movId = `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        batch.set(doc(db, 'stockMovements', movId), {
-          id: movId,
-          itemId,
-          itemCode: cleanCode,
-          itemName: cleanName,
-          movementType: 'initial',
-          quantityChange: qtyNum,
-          previousQty: 0,
-          newQty: qtyNum,
-          unitName: unitObj?.name || 'Unit',
-          ...(cleanPo ? { poNumber: cleanPo, referenceNo: cleanPo } : {}),
-          ...(poFileDataUrl
-            ? {
-                poStatus: 'uploaded',
-                poFileName: cleanPoFileName || 'purchase-order',
-                poFileDataUrl,
-              }
-            : {}),
-          reason: 'Opening balance on item registration',
-          performedByUid: userProfile.uid,
-          performedByName: userProfile.fullName,
-          effectiveDate: new Date().toISOString().slice(0, 10),
-          isSample: false,
-          orgId: 'council',
-          createdAt: now,
-        });
-      } else if (editingItem && qtyChanged) {
-        const movId = `mov_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        batch.set(doc(db, 'stockMovements', movId), {
-          id: movId,
-          itemId,
-          itemCode: cleanCode,
-          itemName: cleanName,
-          movementType: 'adjustment',
-          quantityChange: qtyNum - editingItem.currentQty,
-          previousQty: editingItem.currentQty,
-          newQty: qtyNum,
-          unitName: unitObj?.name || 'Unit',
-          reason: qtyChangeReason.trim(),
-          performedByUid: userProfile.uid,
-          performedByName: userProfile.fullName,
-          effectiveDate: new Date().toISOString().slice(0, 10),
-          isSample: false,
-          orgId: 'council',
-          createdAt: now,
-        });
-      }
-
-      await batch.commit();
-
-      await recordAuditLog({
-        action: editingItem ? 'ITEM_UPDATED' : 'ITEM_CREATED',
-        module: 'inventory',
-        targetId: itemId,
-        targetLabel: `${cleanCode} — ${cleanName}`,
-        details: editingItem
-          ? `Updated item details for ${cleanName} (${cleanCode}).`
-          : `Created new inventory item ${cleanName} (${cleanCode}) with opening qty ${qtyNum}.`,
-        actorUid: userProfile.uid,
-        actorName: userProfile.fullName,
-        actorRole: userProfile.role,
-      });
 
       showToast(
         editingItem ? 'Item updated' : 'Item registered',
@@ -343,11 +459,19 @@ export function ItemFormModal({
       );
       onClose();
     } catch (error) {
-      handleFirestoreError(
-        error,
-        editingItem ? OperationType.UPDATE : OperationType.CREATE,
-        `items/${editingItem?.id || 'new'}`
-      );
+      // Clean up newly uploaded Storage files if transaction failed
+      for (const path of uploadedPaths) {
+        await deleteStorageObjectSafe(path);
+      }
+      const msg = error instanceof Error ? error.message : String(error);
+      setErrorMsg(msg);
+      if (!msg.includes('Firebase Storage') && !msg.includes('already exists')) {
+        handleFirestoreError(
+          error,
+          editingItem ? OperationType.UPDATE : OperationType.CREATE,
+          `items/${editingItem?.id || itemId}`
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -375,11 +499,11 @@ export function ItemFormModal({
           <button
             type="submit"
             form={formId}
-            disabled={submitting || poReading}
+            disabled={submitting}
             className="rounded-lg bg-[#0F2A4A] px-5 py-2 text-xs font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
           >
             {submitting
-              ? 'Saving...'
+              ? 'Uploading & Saving...'
               : editingItem
                 ? 'Save Changes'
                 : 'Create Inventory Item'}
@@ -582,7 +706,7 @@ export function ItemFormModal({
                 className="mt-1.5 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-amber-800 dark:bg-slate-950 dark:text-slate-100"
               />
               <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-400">
-                Logged permanently in the stock movement ledger.
+                Logged atomically in the immutable stock movement ledger.
               </p>
             </div>
           )}
@@ -603,17 +727,18 @@ export function ItemFormModal({
                 type="text"
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
-                placeholder="e.g. Civic Stationery Co."
+                placeholder="e.g. Malé Stationery Co."
                 className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                PO Number
+                PO Number {!editingItem ? '*' : ''}
               </label>
               <input
                 type="text"
+                required={!editingItem}
                 maxLength={64}
                 value={poNumber}
                 onChange={(e) => setPoNumber(e.target.value)}
@@ -647,25 +772,25 @@ export function ItemFormModal({
             </div>
           </div>
 
-          {/* Purchase Order Document */}
+          {/* Purchase Order Document (Firebase Storage) */}
           <div className="rounded-xl border border-slate-200 bg-[#F5F7FA] p-4 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Purchase Order (PO) Document {!editingItem ? '*' : '(PDF max 240 KB or Image)'}
+                  Purchase Order (PO) Document {!editingItem ? '*' : '(PDF, Image, DOCX, XLSX up to 10 MB)'}
                 </label>
                 <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {!editingItem
-                    ? 'Mandatory when adding a new inventory item. Accepted: PDF (max 240 KB), JPG, PNG, WebP.'
-                    : editingItem.poFileDataUrl
-                      ? 'PO document is attached. Upload a new file to replace it.'
-                      : 'Attach a supporting Purchase Order document (PDF max 240 KB or image).'}
+                    ? 'Mandatory when adding a new inventory item. Stored securely in Firebase Storage.'
+                    : hasPoAttachment
+                      ? 'PO document is attached. Select a new file to replace it.'
+                      : 'Attach a supporting Purchase Order document.'}
                 </p>
               </div>
-              {poFileDataUrl ? (
+              {hasPoAttachment ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300">
                   <CheckCircle2 className="h-3 w-3" strokeWidth={1.75} />
-                  Attached
+                  {poSelectedFile ? 'Ready to Upload' : 'Attached'}
                 </span>
               ) : (
                 !editingItem && (
@@ -680,33 +805,26 @@ export function ItemFormModal({
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                 <Upload className="h-4 w-4 text-[#0F9D8A]" strokeWidth={1.75} />
                 <span>
-                  {poReading
-                    ? 'Reading file...'
-                    : poFileDataUrl
-                      ? 'Replace PO Document'
-                      : 'Upload PO Document *'}
+                  {hasPoAttachment ? 'Replace PO Document' : 'Upload PO Document *'}
                 </span>
                 <input
                   type="file"
-                  accept=".pdf,image/png,image/jpeg,image/webp"
-                  onChange={handlePoFileUpload}
-                  disabled={poReading}
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,image/png,image/jpeg,image/webp"
+                  onChange={handlePoFileSelect}
                   className="sr-only"
                 />
               </label>
 
-              {poFileDataUrl && (
+              {poFileName && (
                 <div className="flex min-w-0 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs text-slate-700 dark:border-emerald-900/60 dark:bg-slate-900 dark:text-slate-200">
                   <FileText className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
-                  <span className="max-w-[220px] truncate font-medium">
-                    {poFileName || 'purchase-order'}
-                  </span>
-                  {!editingItem?.poFileDataUrl && (
+                  <span className="max-w-[220px] truncate font-medium">{poFileName}</span>
+                  {poSelectedFile && (
                     <button
                       type="button"
                       onClick={() => {
-                        setPoFileName('');
-                        setPoFileDataUrl('');
+                        setPoSelectedFile(null);
+                        setPoFileName(editingItem?.poFileName || '');
                       }}
                       aria-label="Clear selected PO file"
                       className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-red-600 dark:hover:bg-slate-800"
@@ -741,20 +859,23 @@ export function ItemFormModal({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Item Photo (optional)
+              Item Photo (optional, PNG/JPG/WebP up to 5 MB)
             </label>
             <div className="mt-1.5 flex items-center gap-4">
-              {photoUrl ? (
+              {photoPreviewUrl ? (
                 <div className="relative h-16 w-16 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
                   <img
-                    src={photoUrl}
+                    src={photoPreviewUrl}
                     alt={name || 'Item preview'}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                   <button
                     type="button"
-                    onClick={() => setPhotoUrl('')}
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setPhotoPreviewUrl('');
+                    }}
                     aria-label="Remove photo"
                     className="absolute right-1 top-1 rounded bg-slate-900/80 p-1 text-white hover:bg-red-600"
                   >
@@ -765,11 +886,11 @@ export function ItemFormModal({
 
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                 <Upload className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
-                {photoUrl ? 'Replace Photo' : 'Upload Photo'}
+                {photoPreviewUrl ? 'Replace Photo' : 'Upload Photo'}
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
-                  onChange={handlePhotoUpload}
+                  onChange={handlePhotoSelect}
                   className="hidden"
                 />
               </label>

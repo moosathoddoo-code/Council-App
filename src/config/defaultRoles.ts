@@ -7,6 +7,7 @@ export const ROLE_ORDER: RoleId[] = [
   'admin_officer',
   'financial_officer',
   'procurement_officer',
+  'auditor',
 ];
 
 export const LEGACY_ROLE_MAP: Record<string, RoleId> = {
@@ -16,6 +17,7 @@ export const LEGACY_ROLE_MAP: Record<string, RoleId> = {
   admin_officer: 'admin_officer',
   financial_officer: 'financial_officer',
   procurement_officer: 'procurement_officer',
+  auditor: 'auditor',
   president: 'council_executive',
   secretary: 'assistant_council_executive',
   finance_officer: 'financial_officer',
@@ -144,6 +146,25 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
       administration: { view: false, manageUsers: false, manageRoles: false, manageSettings: false, viewAuditLogs: false },
     },
   },
+  {
+    id: 'auditor',
+    name: 'Read-only Auditor',
+    description:
+      'Read-only oversight of inventory, stock movements, procurement, reports, and immutable audit logs without edit, create, or approval rights.',
+    isSystem: true,
+    orgId: 'council',
+    permissions: {
+      dashboard: { view: true, export: true },
+      inventory: { view: true, viewCosts: true, create: false, edit: false, archive: false, export: true },
+      stockIn: { view: true, create: false, edit: false, archive: false, export: true },
+      stockOut: { view: true, create: false, edit: false, archive: false, export: true },
+      requests: { view: true, viewAll: true, create: false, edit: false, approve: false, approveHighValue: false, export: true },
+      suppliers: { view: true, create: false, edit: false, archive: false, export: true },
+      stockCount: { view: true, create: false, edit: false, approve: false, export: true },
+      reports: { view: true, viewFinancial: true, export: true },
+      administration: { view: true, manageUsers: false, manageRoles: false, manageSettings: false, viewAuditLogs: true },
+    },
+  },
 ];
 
 export interface RoleHelpGuide {
@@ -230,6 +251,19 @@ export const ROLE_HELP_GUIDES: Record<RoleId, RoleHelpGuide> = {
     quickTips: [
       'Every stock change automatically logs an immutable movement entry with your name and date.',
       'Check highlighted low-stock items (below 5 units) in the Inventory Catalogue for reordering.',
+    ],
+  },
+  auditor: {
+    summary:
+      'As Read-only Auditor, you can inspect inventory records, financial valuations, stock movements, procurement records, reports, and immutable audit trails without modifying data.',
+    responsibilities: [
+      'Review stock ledger balances, purchase orders, and departmental request approval histories.',
+      'Audit stock adjustments, variance approvals, and administrative activity in the Audit Log.',
+      'Export inventory, valuation, and movement reports for council compliance reviews.',
+    ],
+    quickTips: [
+      'All edit, create, and approval actions are disabled for Read-only Auditor accounts.',
+      'Filter the Audit Log by module, actor, or reference number to trace any transaction.',
     ],
   },
 };

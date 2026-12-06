@@ -4,7 +4,8 @@ export type RoleId =
   | 'assistant_council_executive'
   | 'admin_officer'
   | 'financial_officer'
-  | 'procurement_officer';
+  | 'procurement_officer'
+  | 'auditor';
 
 export type ModuleKey =
   | 'dashboard'
@@ -91,15 +92,29 @@ export interface RoleDefinition {
   updatedAt?: unknown;
 }
 
+export type DateFormatOption = 'DD MMM YYYY' | 'DD/MM/YYYY' | 'YYYY-MM-DD';
+
+export interface ApprovalWorkflowConfig {
+  requireDepartmentApproval: boolean;
+  requireExecutiveForHighValue: boolean;
+}
+
 export interface AppPublicConfig {
   initialized: boolean;
   councilName: string;
   councilSubtitle?: string;
   logoDataUrl?: string;
+  logoStoragePath?: string;
+  address?: string;
+  contactEmail?: string;
+  contactPhone?: string;
   currencySymbol: string;
   currencyPosition?: 'before' | 'after';
+  dateFormat?: DateFormatOption;
+  timeZone?: string;
   highValueThreshold: number;
   lowStockAlertDays: number;
+  approvalWorkflow?: ApprovalWorkflowConfig;
   updatedAt?: unknown;
 }
 
@@ -155,13 +170,20 @@ export interface InventoryItem {
   reorderLevel: number;
   locationId: string;
   locationName: string;
+  supplierId?: string;
   supplierName?: string;
   poNumber?: string;
   poFileName?: string;
   poFileDataUrl?: string;
+  poStoragePath?: string;
+  poFileUrl?: string;
+  poMimeType?: string;
+  poFileSize?: number;
   trackExpiry: boolean;
   expiryDate?: string;
   photoUrl?: string;
+  photoStoragePath?: string;
+  lastMovementId?: string;
   isArchived: boolean;
   isSample: boolean;
   orgId: string;
@@ -184,7 +206,12 @@ export interface ItemWithCost extends InventoryItem {
   unitCost?: number;
 }
 
-export type StockMovementType = 'initial' | 'stock_in' | 'stock_out' | 'adjustment';
+export type StockMovementType =
+  | 'initial'
+  | 'stock_in'
+  | 'stock_out'
+  | 'adjustment'
+  | 'transfer';
 
 export interface StockMovement {
   id: string;
@@ -200,6 +227,14 @@ export interface StockMovement {
   supplierName?: string;
   recipientName?: string;
   referenceNo?: string;
+  purchaseOrderId?: string;
+  requestId?: string;
+  stockCountId?: string;
+  fromLocationId?: string;
+  fromLocationName?: string;
+  toLocationId?: string;
+  toLocationName?: string;
+  idempotencyKey?: string;
   reason: string;
   notes?: string;
   performedByUid: string;
@@ -209,19 +244,49 @@ export interface StockMovement {
   poNumber?: string;
   poFileName?: string;
   poFileDataUrl?: string;
+  poStoragePath?: string;
+  poFileUrl?: string;
+  poMimeType?: string;
+  poFileSize?: number;
   isSample: boolean;
   orgId: string;
   createdAt?: unknown;
 }
 
 export type StockRequestStatus =
+  | 'draft'
   | 'submitted'
+  | 'pending_dept_approval'
   | 'section_approved'
   | 'secretary_approved'
   | 'president_approved'
-  | 'rejected'
+  | 'approved'
+  | 'partially_issued'
   | 'issued'
-  | 'completed';
+  | 'completed'
+  | 'rejected'
+  | 'cancelled';
+
+export interface StockRequestLine {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  unitName: string;
+  requestedQty: number;
+  issuedQty: number;
+  unitCost?: number;
+}
+
+export interface StockRequestApprovalEntry {
+  action: string;
+  fromStatus: StockRequestStatus;
+  toStatus: StockRequestStatus;
+  actorUid: string;
+  actorName: string;
+  actorRole: RoleId;
+  comment?: string;
+  timestampIso: string;
+}
 
 export interface StockRequest {
   id: string;
@@ -235,10 +300,124 @@ export interface StockRequest {
   totalEstimatedValue: number;
   itemCount: number;
   itemsSummary?: string;
+  lines?: StockRequestLine[];
+  approvalHistory?: StockRequestApprovalEntry[];
+  approvedByUid?: string;
+  approvedByName?: string;
+  approvedAtIso?: string;
+  rejectionReason?: string;
+  totalRequestedQty?: number;
+  totalIssuedQty?: number;
   notes?: string;
   formStatus?: 'uploaded' | 'pending';
   formFileName?: string;
   formFileDataUrl?: string;
+  formStoragePath?: string;
+  formFileUrl?: string;
+  formMimeType?: string;
+  formFileSize?: number;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface SupplierRecord {
+  id: string;
+  name: string;
+  code: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  tinNumber?: string;
+  notes?: string;
+  isActive: boolean;
+  isSample: boolean;
+  orgId: string;
+  createdByUid: string;
+  updatedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type PurchaseOrderStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'ordered'
+  | 'partially_received'
+  | 'received'
+  | 'cancelled';
+
+export interface PurchaseOrderLine {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  unitName: string;
+  orderedQty: number;
+  receivedQty: number;
+  unitCost: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  supplierId: string;
+  supplierName: string;
+  status: PurchaseOrderStatus;
+  orderDate: string;
+  expectedDeliveryDate?: string;
+  supplierReference?: string;
+  quotationRef?: string;
+  notes?: string;
+  lines: PurchaseOrderLine[];
+  totalOrderedQty: number;
+  totalReceivedQty: number;
+  totalAmount: number;
+  attachmentFileName?: string;
+  attachmentStoragePath?: string;
+  attachmentUrl?: string;
+  attachmentDataUrl?: string;
+  approvedByUid?: string;
+  approvedByName?: string;
+  approvedAtIso?: string;
+  createdByUid: string;
+  createdByName: string;
+  isSample: boolean;
+  orgId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type StockCountStatus = 'draft' | 'pending_approval' | 'approved' | 'rejected';
+
+export interface StockCountLine {
+  itemId: string;
+  itemCode: string;
+  itemName: string;
+  unitName: string;
+  expectedQty: number;
+  countedQty: number;
+  variance: number;
+  reason?: string;
+}
+
+export interface StockCountRecord {
+  id: string;
+  countNo: string;
+  countDate: string;
+  locationId: string;
+  locationName: string;
+  status: StockCountStatus;
+  notes?: string;
+  lines: StockCountLine[];
+  totalVarianceUnits: number;
+  performedByUid: string;
+  performedByName: string;
+  approvedByUid?: string;
+  approvedByName?: string;
+  approvedAtIso?: string;
   isSample: boolean;
   orgId: string;
   createdAt?: unknown;
@@ -251,6 +430,10 @@ export interface AuditLog {
   module: string;
   targetId?: string;
   targetLabel?: string;
+  referenceNo?: string;
+  reason?: string;
+  previousValues?: string;
+  newValues?: string;
   details: string;
   actorUid: string;
   actorName: string;

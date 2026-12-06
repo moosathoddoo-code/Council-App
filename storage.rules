@@ -1,0 +1,81 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidDocument() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('application/pdf')
+          || request.resource.contentType.matches('image/(png|jpeg|webp)')
+          || request.resource.contentType.matches('application/vnd\\.openxmlformats-officedocument\\..*')
+          || request.resource.contentType.matches('application/msword')
+          || request.resource.contentType.matches('application/vnd\\.ms-excel')
+        );
+    }
+
+    function isValidImage() {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    // Purchase Order documents (procurement / store / exec / admin only when claims set, or active authenticated staff)
+    match /council/purchase-orders/{recordId}/{fileName} {
+      allow read: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active')
+        && (!('role' in request.auth.token) || request.auth.token.role != 'guest');
+      allow create: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active')
+        && isValidDocument();
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && resource.metadata != null
+        && resource.metadata.uploadedByUid == request.auth.uid;
+    }
+
+    // Stock Request council forms
+    match /council/stock-requests/{recordId}/{fileName} {
+      allow read: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active');
+      allow create: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active')
+        && isValidDocument();
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && resource.metadata != null
+        && resource.metadata.uploadedByUid == request.auth.uid;
+    }
+
+    // Item photos
+    match /council/item-photos/{recordId}/{fileName} {
+      allow read: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active');
+      allow create: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active')
+        && isValidImage();
+      allow update: if false;
+      allow delete: if isSignedIn()
+        && resource.metadata != null
+        && resource.metadata.uploadedByUid == request.auth.uid;
+    }
+
+    // Council branding logo
+    match /council/branding/{recordId}/{fileName} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && (!('status' in request.auth.token) || request.auth.token.status == 'active')
+        && isValidImage();
+      allow update, delete: if false;
+    }
+  }
+}

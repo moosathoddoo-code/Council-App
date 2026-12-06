@@ -50,11 +50,21 @@ export async function commitOpsInChunks(
   }
 }
 
+function serializeAuditValue(val: unknown): string | undefined {
+  if (val === undefined || val === null) return undefined;
+  const raw = typeof val === 'string' ? val : JSON.stringify(val);
+  return raw.slice(0, 500);
+}
+
 export async function recordAuditLog(params: {
   action: string;
   module: string;
   targetId?: string;
   targetLabel?: string;
+  referenceNo?: string;
+  reason?: string;
+  previousValues?: unknown;
+  newValues?: unknown;
   details: string;
   actorUid: string;
   actorName: string;
@@ -62,6 +72,8 @@ export async function recordAuditLog(params: {
   isSample?: boolean;
 }): Promise<void> {
   const logId = makeId('aud');
+  const prevStr = serializeAuditValue(params.previousValues);
+  const nextStr = serializeAuditValue(params.newValues);
   const batch = writeBatch(db);
   batch.set(doc(db, 'auditLogs', logId), {
     id: logId,
@@ -69,6 +81,10 @@ export async function recordAuditLog(params: {
     module: params.module.slice(0, 40),
     ...(params.targetId ? { targetId: params.targetId.slice(0, 80) } : {}),
     ...(params.targetLabel ? { targetLabel: params.targetLabel.slice(0, 160) } : {}),
+    ...(params.referenceNo ? { referenceNo: params.referenceNo.slice(0, 64) } : {}),
+    ...(params.reason ? { reason: params.reason.slice(0, 240) } : {}),
+    ...(prevStr ? { previousValues: prevStr } : {}),
+    ...(nextStr ? { newValues: nextStr } : {}),
     details: params.details.slice(0, 500),
     actorUid: params.actorUid,
     actorName: params.actorName.slice(0, 100),
@@ -85,8 +101,8 @@ export async function recordAuditLog(params: {
 }
 
 /**
- * Idempotently seeds default roles and master lookups (categories, units, departments, locations)
- * in small chunks whenever any of those collections are empty.
+ * Idempotently seeds default roles (including Read-only Auditor) and master lookups
+ * (categories, units, departments, locations) whenever any of those collections are empty.
  */
 export async function ensureDefaultRolesAndLookups(): Promise<void> {
   const now = serverTimestamp();
@@ -198,158 +214,6 @@ export async function ensureDefaultRolesAndLookups(): Promise<void> {
   }
 }
 
-/**
- * First-run atomic bootstrap:
- * Phase 1 (4 docs = 7 rule reads): Writes system/bootstrap, appConfig/public, users/{uid}, userDirectory/{uid}.
- * Phase 2 (chunked <= 6 docs/batch): Writes all 7 roles, default master lookups, and audit log.
- */
-export async function bootstrapFirstAdmin(params: {
-  uid: string;
-  email: string;
-  fullName: string;
-  councilName: string;
-  councilSubtitle?: string;
-  currencySymbol?: string;
-}): Promise<void> {
-  const coreBatch = writeBatch(db);
-  const now = serverTimestamp();
-
-  coreBatch.set(doc(db, 'system', 'bootstrap'), {
-    initialized: true,
-    adminUid: params.uid,
-    createdAt: now,
-  });
-
-  coreBatch.set(doc(db, 'appConfig', 'public'), {
-    initialized: true,
-    councilName: params.councilName.trim().slice(0, 120),
-    councilSubtitle: (params.councilSubtitle || 'Local Council Stock & Inventory Office')
-      .trim()
-      .slice(0, 160),
-    currencySymbol: (params.currencySymbol || '$').trim().slice(0, 8),
-    currencyPosition: 'before',
-    highValueThreshold: 500,
-    lowStockAlertDays: 30,
-    updatedAt: now,
-  });
-
-  coreBatch.set(doc(db, 'users', params.uid), {
-    uid: params.uid,
-    email: params.email.trim().toLowerCase(),
-    fullName: params.fullName.trim().slice(0, 100),
-    role: 'administrator',
-    departmentId: 'dept_admin',
-    departmentName: 'Administration & Secretariat',
-    status: 'active',
-    isSample: false,
-    orgId: 'council',
-    createdAt: now,
-    updatedAt: now,
-    lastLoginAt: now,
-  });
-
-  coreBatch.set(doc(db, 'userDirectory', params.uid), {
-    uid: params.uid,
-    fullName: params.fullName.trim().slice(0, 100),
-    role: 'administrator',
-    departmentId: 'dept_admin',
-    departmentName: 'Administration & Secretariat',
-    status: 'active',
-    isSample: false,
-    orgId: 'council',
-    updatedAt: now,
-  });
-
-  try {
-    await coreBatch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'system/bootstrap');
-  }
-
-  // Phase 2: Populate roles and master lookups in safe chunked batches
-  await ensureDefaultRolesAndLookups();
-
-  await recordAuditLog({
-    action: 'SYSTEM_INITIALIZED',
-    module: 'administration',
-    targetId: params.uid,
-    targetLabel: params.councilName,
-    details: `Initial Administrator account created for ${params.fullName} (${params.email}).`,
-    actorUid: params.uid,
-    actorName: params.fullName,
-    actorRole: 'administrator',
-    isSample: false,
-  }).catch(() => undefined);
-}
-
-/**
- * Recovers appConfig/public, users/{uid}, userDirectory/{uid}, roles, and lookups
- * without touching system/bootstrap (e.g. when system/bootstrap already exists from a prior session).
- */
-export async function recoverOwnerAdminWithoutBootstrap(params: {
-  uid: string;
-  email: string;
-  fullName: string;
-  councilName: string;
-  councilSubtitle?: string;
-  currencySymbol?: string;
-  ensurePublicConfig?: boolean;
-}): Promise<void> {
-  const now = serverTimestamp();
-  const batch = writeBatch(db);
-  const fullName = params.fullName.trim().slice(0, 100) || 'System Administrator';
-
-  if (params.ensurePublicConfig) {
-    batch.set(doc(db, 'appConfig', 'public'), {
-      initialized: true,
-      councilName: params.councilName.trim().slice(0, 120),
-      councilSubtitle: (params.councilSubtitle || 'Local Council Stock & Inventory Office')
-        .trim()
-        .slice(0, 160),
-      currencySymbol: (params.currencySymbol || '$').trim().slice(0, 8),
-      currencyPosition: 'before',
-      highValueThreshold: 500,
-      lowStockAlertDays: 30,
-      updatedAt: now,
-    });
-  }
-
-  batch.set(doc(db, 'users', params.uid), {
-    uid: params.uid,
-    email: params.email.trim().toLowerCase(),
-    fullName,
-    role: 'administrator',
-    departmentId: 'dept_admin',
-    departmentName: 'Administration & Secretariat',
-    status: 'active',
-    isSample: false,
-    orgId: 'council',
-    createdAt: now,
-    updatedAt: now,
-    lastLoginAt: now,
-  });
-
-  batch.set(doc(db, 'userDirectory', params.uid), {
-    uid: params.uid,
-    fullName,
-    role: 'administrator',
-    departmentId: 'dept_admin',
-    departmentName: 'Administration & Secretariat',
-    status: 'active',
-    isSample: false,
-    orgId: 'council',
-    updatedAt: now,
-  });
-
-  try {
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${params.uid}`);
-  }
-
-  await ensureDefaultRolesAndLookups();
-}
-
 export interface SampleSeedResult {
   itemsCreated: number;
   movementsCreated: number;
@@ -358,8 +222,8 @@ export interface SampleSeedResult {
 }
 
 /**
- * Pre-loads ~30 sample items, costs, 6 months of stock movements, sample requests,
- * alerts, and sample user accounts for each of the 6 non-admin roles.
+ * Pre-loads sample items, costs, stock movements (strictly satisfying math rules),
+ * sample requests, alerts, and optional sample user accounts.
  */
 export async function seedSampleDataset(params: {
   actorUid: string;
@@ -371,7 +235,6 @@ export async function seedSampleDataset(params: {
   const ops: ((batch: WriteBatch) => void)[] = [];
   let movementsCreated = 0;
 
-  // 1. Sample Items & ItemCosts
   for (const item of SAMPLE_ITEMS) {
     ops.push((batch) => {
       batch.set(doc(db, 'items', item.id), {
@@ -410,7 +273,6 @@ export async function seedSampleDataset(params: {
     });
   }
 
-  // 2. Realistic 6-month stock movements across departments
   const depts = SAMPLE_DEPARTMENTS.map((d) => d.name);
   const movementTemplates: {
     itemIdx: number;
@@ -428,14 +290,14 @@ export async function seedSampleDataset(params: {
     { itemIdx: 2, type: 'stock_out', qty: -6, daysAgo: 96, deptIdx: 1, reason: 'Treasury counter restock', ref: 'ISS-2026-044' },
     { itemIdx: 13, type: 'stock_in', qty: 40, daysAgo: 88, deptIdx: 2, reason: 'Building corridor lighting stock', ref: 'GRN-2026-050' },
     { itemIdx: 13, type: 'stock_out', qty: -14, daysAgo: 74, deptIdx: 2, reason: 'Civic hall lighting replacement', ref: 'ISS-2026-058' },
-    { itemIdx: 25, type: 'stock_out', qty: -40, daysAgo: 62, deptIdx: 4, reason: 'Annual public budget forum seating', ref: 'ISS-2026-067' },
-    { itemIdx: 25, type: 'stock_in', qty: 40, daysAgo: 58, deptIdx: 4, reason: 'Post-forum hall return to annex', ref: 'GRN-2026-071' },
-    { itemIdx: 1, type: 'stock_out', qty: -3, daysAgo: 44, deptIdx: 5, reason: 'Planning permit printer toner swap', ref: 'ISS-2026-082' },
+    { itemIdx: 25, type: 'stock_out', qty: -40, daysAgo: 62, deptIdx: 0, reason: 'Annual public budget forum seating', ref: 'ISS-2026-067' },
+    { itemIdx: 25, type: 'stock_in', qty: 40, daysAgo: 58, deptIdx: 0, reason: 'Post-forum hall return to annex', ref: 'GRN-2026-071' },
+    { itemIdx: 1, type: 'stock_out', qty: -3, daysAgo: 44, deptIdx: 1, reason: 'Permit printer toner swap', ref: 'ISS-2026-082' },
     { itemIdx: 9, type: 'stock_in', qty: 30, daysAgo: 35, deptIdx: 2, reason: 'Janitorial monthly delivery', ref: 'GRN-2026-089' },
     { itemIdx: 8, type: 'stock_out', qty: -9, daysAgo: 24, deptIdx: 0, reason: 'Public reception sanitizer stations', ref: 'ISS-2026-095' },
-    { itemIdx: 28, type: 'stock_in', qty: 30, daysAgo: 16, deptIdx: 4, reason: 'Committee hospitality delivery', ref: 'GRN-2026-102' },
-    { itemIdx: 28, type: 'stock_out', qty: -8, daysAgo: 9, deptIdx: 4, reason: 'Public consultation workshop', ref: 'ISS-2026-108' },
-    { itemIdx: 0, type: 'stock_out', qty: -14, daysAgo: 4, deptIdx: 1, reason: 'Rate billing notice print run', ref: 'ISS-2026-114' },
+    { itemIdx: 28, type: 'stock_in', qty: 30, daysAgo: 16, deptIdx: 3, reason: 'Committee hospitality delivery', ref: 'GRN-2026-102' },
+    { itemIdx: 28, type: 'stock_out', qty: -8, daysAgo: 9, deptIdx: 3, reason: 'Public consultation workshop', ref: 'ISS-2026-108' },
+    { itemIdx: 0, type: 'stock_out', qty: -14, daysAgo: 4, deptIdx: 1, reason: 'Fee notice print run', ref: 'ISS-2026-114' },
     { itemIdx: 21, type: 'adjustment', qty: -1, daysAgo: 2, deptIdx: 3, reason: 'Faulty UPS battery unit written off', ref: 'ADJ-2026-007' },
   ];
 
@@ -446,7 +308,11 @@ export async function seedSampleDataset(params: {
     d.setDate(d.getDate() - tpl.daysAgo);
     const effectiveDate = d.toISOString().slice(0, 10);
     const movId = `smp_mov_${String(idx + 1).padStart(3, '0')}`;
-    const prevQty = Math.max(0, item.currentQty - tpl.qty);
+    const prevQty = tpl.qty >= 0
+      ? Math.max(0, item.currentQty - tpl.qty)
+      : item.currentQty - tpl.qty;
+    const newQty = prevQty + tpl.qty;
+
     ops.push((batch) => {
       batch.set(doc(db, 'stockMovements', movId), {
         id: movId,
@@ -456,9 +322,9 @@ export async function seedSampleDataset(params: {
         movementType: tpl.type,
         quantityChange: tpl.qty,
         previousQty: prevQty,
-        newQty: item.currentQty,
+        newQty,
         unitName: item.unitName,
-        departmentName: depts[tpl.deptIdx],
+        departmentName: depts[tpl.deptIdx % depts.length],
         ...(tpl.type === 'stock_in' ? { supplierName: item.supplierName } : {}),
         referenceNo: tpl.ref,
         reason: tpl.reason,
@@ -473,37 +339,39 @@ export async function seedSampleDataset(params: {
     movementsCreated += 1;
   });
 
-  // 3. Sample Stock Requests for Dashboard pending counts
   const sampleRequests = [
     {
       id: 'smp_req_001',
       requestNo: 'REQ-2026-041',
-      departmentId: 'dept_planning',
-      departmentName: 'Planning & Compliance',
+      departmentId: 'Admin',
+      departmentName: 'Admin',
       status: 'submitted',
       totalEstimatedValue: 185,
       itemCount: 3,
-      notes: 'Monthly stationery & laser toner request for permit desk.',
+      itemsSummary: 'A4 Paper, Laser Toner Cartridge',
+      notes: 'Monthly stationery & laser toner request for secretariat desk.',
     },
     {
       id: 'smp_req_002',
       requestNo: 'REQ-2026-042',
-      departmentId: 'dept_it',
-      departmentName: 'IT & Digital Services',
+      departmentId: 'Finance',
+      departmentName: 'Finance',
       status: 'section_approved',
       totalEstimatedValue: 640,
       itemCount: 2,
-      notes: 'High-value UPS & monitor replacement for Treasury terminals.',
+      itemsSummary: 'UPS Unit, Counter Monitor',
+      notes: 'Treasury terminal hardware replacement request.',
     },
     {
       id: 'smp_req_003',
       requestNo: 'REQ-2026-043',
-      departmentId: 'dept_events',
-      departmentName: 'Community & Events',
+      departmentId: 'Municipal',
+      departmentName: 'Municipal',
       status: 'secretary_approved',
       totalEstimatedValue: 142,
       itemCount: 4,
-      notes: 'Supplies for upcoming Town Hall budget briefing.',
+      itemsSummary: 'Sanitizer Gel, LED Bulbs, Folders',
+      notes: 'Supplies for upcoming island council briefing.',
     },
   ];
 
@@ -513,6 +381,7 @@ export async function seedSampleDataset(params: {
         ...req,
         requestedByUid: params.actorUid,
         requestedByName: params.actorName,
+        createdByUid: params.actorUid,
         isSample: true,
         orgId: 'council',
         createdAt: now,
@@ -521,7 +390,6 @@ export async function seedSampleDataset(params: {
     });
   }
 
-  // 4. Sample Notifications
   const sampleNotifs = [
     {
       id: 'smp_ntf_001',
@@ -535,7 +403,7 @@ export async function seedSampleDataset(params: {
       id: 'smp_ntf_002',
       title: 'Expiring Within 30 Days',
       message:
-        '6 items including Hand Sanitizer Gel and First Aid Refill Packs require inspection before expiry.',
+        'Items including Hand Sanitizer Gel and First Aid Refill Packs require inspection before expiry.',
       type: 'warning',
       linkModule: 'inventory',
     },
@@ -543,9 +411,9 @@ export async function seedSampleDataset(params: {
       id: 'smp_ntf_003',
       title: 'Sample Dataset Loaded',
       message:
-        '30 council inventory items and role demo records are active. Remove anytime via User Management.',
+        'Sample council inventory items and role demo records are active. Review under Settings.',
       type: 'info',
-      linkModule: 'admin-users',
+      linkModule: 'admin-settings',
     },
   ];
 
@@ -563,7 +431,6 @@ export async function seedSampleDataset(params: {
 
   await commitOpsInChunks(ops, 4, 'items/sampleSeed');
 
-  // 5. Optional sample Auth users for testing each of the 6 non-admin roles
   const usersCreated: { email: string; role: RoleId; fullName: string; password: string }[] = [];
   const userCreateErrors: string[] = [];
 

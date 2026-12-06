@@ -14,6 +14,7 @@ import {
   FileText,
   Eye,
   Download,
+  ExternalLink,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/src/context/AuthContext';
@@ -23,6 +24,7 @@ import {
   getStockStatus,
   isLowStockUnderFive,
 } from '@/src/utils/dateFormat';
+import { resolveDocumentUrl } from '@/src/firebase/storageService';
 import { StatusBadge } from '@/src/components/common/StatusBadge';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import type { ItemWithCost, StockMovement } from '@/src/types/inventory';
@@ -89,6 +91,17 @@ export function ItemDetailView({
     );
   }
 
+  const poUrl = resolveDocumentUrl({
+    storageUrl: item.poFileUrl,
+    legacyDataUrl: item.poFileDataUrl,
+  });
+  const isImagePo = Boolean(
+    poUrl &&
+      (poUrl.startsWith('data:image/') ||
+        item.poMimeType?.startsWith('image/') ||
+        /\.(png|jpe?g|webp)(\?|$)/i.test(poUrl))
+  );
+
   const status = item.isArchived
     ? 'archived'
     : getStockStatus(item.currentQty, item.reorderLevel);
@@ -116,7 +129,7 @@ export function ItemDetailView({
             </div>
           </div>
           <p className="font-mono text-xs text-slate-600">
-            Printed: {formatDate(new Date())}
+            Printed: {formatDate(new Date(), appConfig.dateFormat, appConfig.timeZone)}
           </p>
         </div>
       </div>
@@ -213,7 +226,7 @@ export function ItemDetailView({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5" />
-                  Updated {formatDate(item.updatedAt)}
+                  Updated {formatDate(item.updatedAt, appConfig.dateFormat, appConfig.timeZone)}
                 </span>
               </div>
 
@@ -264,7 +277,9 @@ export function ItemDetailView({
             <div>
               <p className="text-xs text-slate-500 dark:text-slate-400">Expiry Tracking</p>
               <p className="mt-1 font-mono text-sm font-semibold text-slate-800 dark:text-slate-200">
-                {item.trackExpiry && item.expiryDate ? formatDate(item.expiryDate) : 'Not Tracked'}
+                {item.trackExpiry && item.expiryDate
+                  ? formatDate(item.expiryDate, appConfig.dateFormat, appConfig.timeZone)
+                  : 'Not Tracked'}
               </p>
             </div>
             <div>
@@ -278,7 +293,7 @@ export function ItemDetailView({
               <p className="mt-1 truncate font-mono text-sm font-medium text-slate-800 dark:text-slate-200">
                 {item.poNumber || '—'}
               </p>
-              {item.poFileDataUrl ? (
+              {poUrl ? (
                 <button
                   type="button"
                   onClick={() => setShowPoPreview(true)}
@@ -373,16 +388,21 @@ export function ItemDetailView({
                   <th className="px-4 py-3 text-right font-semibold">Balance</th>
                   <th className="px-4 py-3 font-semibold">Given / Recorded By</th>
                   <th className="px-4 py-3 font-semibold">Taken By</th>
-                  <th className="px-6 py-3 font-semibold">Reason / Department</th>
+                  <th className="px-6 py-3 font-semibold">Reason / Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {itemMovements.map((mov) => {
-                  const pos = mov.quantityChange >= 0;
+                  const pos = mov.quantityChange > 0;
+                  const neutral = mov.quantityChange === 0;
                   return (
                     <tr key={mov.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       <td className="tabular-nums whitespace-nowrap px-6 py-3.5 font-mono text-slate-600 dark:text-slate-300">
-                        {formatDate(mov.effectiveDate || mov.createdAt)}
+                        {formatDate(
+                          mov.effectiveDate || mov.createdAt,
+                          appConfig.dateFormat,
+                          appConfig.timeZone
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3.5 font-medium capitalize text-slate-800 dark:text-slate-200">
                         {mov.movementType.replace('_', ' ')}
@@ -392,9 +412,11 @@ export function ItemDetailView({
                       </td>
                       <td
                         className={`tabular-nums whitespace-nowrap px-4 py-3.5 text-right font-mono font-semibold ${
-                          pos
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-red-700 dark:text-red-400'
+                          neutral
+                            ? 'text-slate-600 dark:text-slate-300'
+                            : pos
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-red-700 dark:text-red-400'
                         }`}
                       >
                         {pos ? '+' : ''}
@@ -411,7 +433,11 @@ export function ItemDetailView({
                       </td>
                       <td className="px-6 py-3.5 text-slate-600 dark:text-slate-400">
                         {mov.reason}
-                        {mov.departmentName ? ` (${mov.departmentName})` : ''}
+                        {mov.fromLocationName && mov.toLocationName
+                          ? ` (${mov.fromLocationName} → ${mov.toLocationName})`
+                          : mov.departmentName
+                            ? ` (${mov.departmentName})`
+                            : ''}
                       </td>
                     </tr>
                   );
@@ -422,7 +448,7 @@ export function ItemDetailView({
         )}
       </section>
 
-      {showPoPreview && item.poFileDataUrl && (
+      {showPoPreview && poUrl && (
         <div
           role="dialog"
           aria-modal="true"
@@ -443,12 +469,18 @@ export function ItemDetailView({
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={item.poFileDataUrl}
+                  href={poUrl}
+                  target="_blank"
+                  rel="noreferrer"
                   download={item.poFileName || `${item.itemCode}-PO`}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  Download
+                  {poUrl.startsWith('https://') ? (
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  Open / Download
                 </a>
                 <button
                   type="button"
@@ -462,16 +494,16 @@ export function ItemDetailView({
             </div>
 
             <div className="flex-1 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
-              {item.poFileDataUrl.startsWith('data:image/') ? (
+              {isImagePo ? (
                 <img
-                  src={item.poFileDataUrl}
+                  src={poUrl}
                   alt={item.poFileName || 'Purchase Order'}
                   className="mx-auto max-h-[70vh] w-auto object-contain"
                 />
               ) : (
                 <iframe
                   title={item.poFileName || 'Purchase Order PDF'}
-                  src={item.poFileDataUrl}
+                  src={poUrl}
                   className="h-[68vh] w-full rounded border-0 bg-white"
                 />
               )}

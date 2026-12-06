@@ -21,25 +21,39 @@ import {
   seedSampleDataset,
   type SampleSeedResult,
 } from '@/src/firebase/seedService';
+import {
+  deleteStorageObjectSafe,
+  resolveDocumentUrl,
+  uploadCouncilFile,
+  validateUploadFile,
+} from '@/src/firebase/storageService';
 import { DEFAULT_ROLES } from '@/src/config/defaultRoles';
 import { SAMPLE_ROLE_USERS } from '@/src/config/sampleData';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
-import { compressImageToDataUrl } from '@/src/utils/imageCompress';
 import {
   exportRowsToFile,
   formatCurrency,
   formatDateTime,
+  isDateWithinRange,
 } from '@/src/utils/dateFormat';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { StatusPill } from '@/src/components/common/StatusBadge';
-import type { AuditLog } from '@/src/types/inventory';
+import type { AuditLog, DateFormatOption } from '@/src/types/inventory';
 
 interface SettingsAndAuditViewProps {
   mode?: 'settings' | 'audit';
   samplePresent?: boolean;
 }
+
+const TIMEZONE_OPTIONS = [
+  { id: 'Indian/Maldives', label: 'Indian/Maldives (UTC+5 — Male)' },
+  { id: 'Asia/Colombo', label: 'Asia/Colombo (UTC+5:30)' },
+  { id: 'Asia/Dubai', label: 'Asia/Dubai (UTC+4)' },
+  { id: 'Asia/Singapore', label: 'Asia/Singapore (UTC+8)' },
+  { id: 'UTC', label: 'UTC (Coordinated Universal Time)' },
+];
 
 export function SettingsAndAuditView({
   mode = 'settings',
@@ -54,20 +68,35 @@ export function SettingsAndAuditView({
   // Settings form state
   const [councilName, setCouncilName] = useState(appConfig.councilName);
   const [councilSubtitle, setCouncilSubtitle] = useState(appConfig.councilSubtitle || '');
+  const [address, setAddress] = useState(appConfig.address || '');
+  const [contactEmail, setContactEmail] = useState(appConfig.contactEmail || '');
+  const [contactPhone, setContactPhone] = useState(appConfig.contactPhone || '');
   const [logoDataUrl, setLogoDataUrl] = useState(appConfig.logoDataUrl || '');
-  const [currencySymbol, setCurrencySymbol] = useState(appConfig.currencySymbol || '$');
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreviewLocal, setLogoPreviewLocal] = useState('');
+  const [currencySymbol, setCurrencySymbol] = useState(appConfig.currencySymbol || 'MVR');
   const [currencyPosition, setCurrencyPosition] = useState<'before' | 'after'>(
     appConfig.currencyPosition === 'after' ? 'after' : 'before'
   );
+  const [dateFormat, setDateFormat] = useState<DateFormatOption>(
+    appConfig.dateFormat || 'DD MMM YYYY'
+  );
+  const [timeZone, setTimeZone] = useState(appConfig.timeZone || 'Indian/Maldives');
   const [highValueThreshold, setHighValueThreshold] = useState(
-    String(appConfig.highValueThreshold ?? 500)
+    String(appConfig.highValueThreshold ?? 5000)
   );
   const [lowStockAlertDays, setLowStockAlertDays] = useState(
     String(appConfig.lowStockAlertDays ?? 30)
   );
+  const [requireDeptApproval, setRequireDeptApproval] = useState(
+    appConfig.approvalWorkflow?.requireDepartmentApproval ?? true
+  );
+  const [requireExecHighValue, setRequireExecHighValue] = useState(
+    appConfig.approvalWorkflow?.requireExecutiveForHighValue ?? true
+  );
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Sample Data Manager state (relocated into Settings)
+  // Sample Data Manager state
   const [samplePassword, setSamplePassword] = useState('CouncilTest!2026');
   const [seeding, setSeeding] = useState(false);
   const [seedSummary, setSeedSummary] = useState<SampleSeedResult | null>(null);
@@ -77,6 +106,9 @@ export function SettingsAndAuditView({
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [logSearch, setLogSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('all');
+  const [actorFilter, setActorFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDateFilter, setToDateFilter] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>({
@@ -84,17 +116,25 @@ export function SettingsAndAuditView({
     actor: true,
     module: true,
     action: true,
+    reference: true,
     details: true,
   });
 
   useEffect(() => {
     setCouncilName(appConfig.councilName);
     setCouncilSubtitle(appConfig.councilSubtitle || '');
+    setAddress(appConfig.address || '');
+    setContactEmail(appConfig.contactEmail || '');
+    setContactPhone(appConfig.contactPhone || '');
     setLogoDataUrl(appConfig.logoDataUrl || '');
-    setCurrencySymbol(appConfig.currencySymbol || '$');
+    setCurrencySymbol(appConfig.currencySymbol || 'MVR');
     setCurrencyPosition(appConfig.currencyPosition === 'after' ? 'after' : 'before');
-    setHighValueThreshold(String(appConfig.highValueThreshold ?? 500));
+    setDateFormat(appConfig.dateFormat || 'DD MMM YYYY');
+    setTimeZone(appConfig.timeZone || 'Indian/Maldives');
+    setHighValueThreshold(String(appConfig.highValueThreshold ?? 5000));
     setLowStockAlertDays(String(appConfig.lowStockAlertDays ?? 30));
+    setRequireDeptApproval(appConfig.approvalWorkflow?.requireDepartmentApproval ?? true);
+    setRequireExecHighValue(appConfig.approvalWorkflow?.requireExecutiveForHighValue ?? true);
   }, [appConfig]);
 
   useEffect(() => {
@@ -123,21 +163,38 @@ export function SettingsAndAuditView({
     return () => unsub();
   }, [canViewAudit, userProfile]);
 
+  const uniqueActors = useMemo(() => {
+    const names = new Set<string>();
+    logs.forEach((l) => {
+      if (l.actorName) names.add(l.actorName);
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [logs]);
+
+  const activeTz = appConfig.timeZone || 'Indian/Maldives';
+  const activeDateFmt = appConfig.dateFormat || 'DD MMM YYYY';
+
   const filteredLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
     return logs.filter((l) => {
       if (moduleFilter !== 'all' && l.module !== moduleFilter) return false;
+      if (actorFilter !== 'all' && l.actorName !== actorFilter) return false;
+      if (fromDate || toDateFilter) {
+        if (!isDateWithinRange(l.createdAt, fromDate, toDateFilter, activeTz)) return false;
+      }
       if (q) {
         return (
           l.action.toLowerCase().includes(q) ||
           l.details.toLowerCase().includes(q) ||
           l.actorName.toLowerCase().includes(q) ||
+          (l.referenceNo || '').toLowerCase().includes(q) ||
+          (l.reason || '').toLowerCase().includes(q) ||
           (l.targetLabel || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [logs, logSearch, moduleFilter]);
+  }, [logs, logSearch, moduleFilter, actorFilter, fromDate, toDateFilter, activeTz]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -151,19 +208,22 @@ export function SettingsAndAuditView({
     { key: 'actor', label: 'User', visible: visibleColumns.actor },
     { key: 'module', label: 'Module', visible: visibleColumns.module },
     { key: 'action', label: 'Action', visible: visibleColumns.action },
-    { key: 'details', label: 'Details', visible: visibleColumns.details },
+    { key: 'reference', label: 'Reference', visible: visibleColumns.reference },
+    { key: 'details', label: 'Details & Changes', visible: visibleColumns.details },
   ];
 
   const handleToggleColumn = (key: string) => {
     setVisibleColumns((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     try {
-      const dataUrl = await compressImageToDataUrl(file, 240, 0.85);
-      setLogoDataUrl(dataUrl);
+      validateUploadFile(file, { imagesOnly: true });
+      setLogoFile(file);
+      setLogoPreviewLocal(URL.createObjectURL(file));
     } catch (err) {
       showToast('Logo upload failed', 'error', err instanceof Error ? err.message : undefined);
     }
@@ -173,32 +233,69 @@ export function SettingsAndAuditView({
     e.preventDefault();
     if (!userProfile || !canManageSettings) return;
     setSavingSettings(true);
+    let uploadedPath: string | undefined;
+
     try {
-      const cleanCurrency = currencySymbol.trim() || '$';
+      const cleanCurrency = currencySymbol.trim() || 'MVR';
+      let nextLogoUrl = logoDataUrl;
+      let nextLogoStoragePath = appConfig.logoStoragePath || '';
+
+      if (logoFile) {
+        const uploaded = await uploadCouncilFile({
+          file: logoFile,
+          folder: 'branding',
+          recordId: 'council_seal',
+          imagesOnly: true,
+        });
+        uploadedPath = uploaded.storagePath;
+        nextLogoUrl = uploaded.downloadUrl;
+        nextLogoStoragePath = uploaded.storagePath;
+      }
+
       const payload: Record<string, unknown> = {
         initialized: true,
         councilName: councilName.trim(),
         councilSubtitle: councilSubtitle.trim(),
+        address: address.trim(),
+        contactEmail: contactEmail.trim(),
+        contactPhone: contactPhone.trim(),
         currencySymbol: cleanCurrency,
         currencyPosition,
+        dateFormat,
+        timeZone,
         highValueThreshold: Math.max(0, Number(highValueThreshold) || 0),
         lowStockAlertDays: Math.min(365, Math.max(1, Number(lowStockAlertDays) || 30)),
+        approvalWorkflow: {
+          requireDepartmentApproval: requireDeptApproval,
+          requireExecutiveForHighValue: requireExecHighValue,
+        },
+        logoDataUrl: nextLogoUrl,
+        ...(nextLogoStoragePath ? { logoStoragePath: nextLogoStoragePath } : {}),
         updatedAt: serverTimestamp(),
       };
-      if (logoDataUrl) payload.logoDataUrl = logoDataUrl;
 
       await updateDoc(doc(db, 'appConfig', 'public'), payload);
+      setLogoFile(null);
+      setLogoPreviewLocal('');
+
       await recordAuditLog({
         action: 'SYSTEM_SETTINGS_UPDATED',
         module: 'administration',
         targetLabel: councilName.trim(),
-        details: `Updated council settings (Currency: ${cleanCurrency} [${currencyPosition}], High-Value Limit: ${highValueThreshold}).`,
+        newValues: JSON.stringify({
+          currency: cleanCurrency,
+          dateFormat,
+          timeZone,
+          highValueThreshold,
+        }),
+        details: `Updated council settings (Currency: ${cleanCurrency} [${currencyPosition}], Format: ${dateFormat}, TZ: ${timeZone}).`,
         actorUid: userProfile.uid,
         actorName: userProfile.fullName,
         actorRole: userProfile.role,
       });
       showToast('Settings saved', 'success', 'Council configuration updated.');
     } catch (err) {
+      await deleteStorageObjectSafe(uploadedPath);
       handleFirestoreError(err, OperationType.UPDATE, 'appConfig/public');
     } finally {
       setSavingSettings(false);
@@ -238,17 +335,29 @@ export function SettingsAndAuditView({
 
   const handleExportAudit = (format: 'csv' | 'xlsx') => {
     const rows = filteredLogs.map((l) => ({
-      Timestamp: formatDateTime(l.createdAt),
+      Timestamp: formatDateTime(l.createdAt, activeDateFmt, activeTz),
       Actor: l.actorName,
       Role: l.actorRole,
       Module: l.module,
       Action: l.action,
+      Reference: l.referenceNo || '',
       Target: l.targetLabel || '',
+      Reason: l.reason || '',
+      'Previous Values': l.previousValues || '',
+      'New Values': l.newValues || '',
       Details: l.details,
     }));
     exportRowsToFile(rows, 'AuditLogs', 'council-audit-logs', format, appConfig.councilName);
     showToast(`Exported ${format.toUpperCase()}`, 'success', `${rows.length} audit log records exported.`);
   };
+
+  const activeLogoSrc =
+    logoPreviewLocal ||
+    resolveDocumentUrl({
+      storageUrl: logoDataUrl.startsWith('http') ? logoDataUrl : undefined,
+      legacyDataUrl: logoDataUrl.startsWith('data:') ? logoDataUrl : undefined,
+    }) ||
+    '';
 
   const showSettings = mode === 'settings' && canManageSettings;
   const showAudit = mode === 'audit' && canViewAudit;
@@ -262,7 +371,7 @@ export function SettingsAndAuditView({
             <div className="border-b border-slate-200 px-6 py-5 dark:border-slate-800">
               <h2 className="erp-section-title">Council Profile &amp; Governance Settings</h2>
               <p className="erp-caption mt-1">
-                Configure council identity, currency formatting, approval thresholds, and expiry alerts.
+                Configure Maldives local council identity, currency (MVR), timezone (UTC+5), date formatting, and requisition approval rules.
               </p>
             </div>
 
@@ -270,7 +379,7 @@ export function SettingsAndAuditView({
               {/* Section 1: Council Branding */}
               <div>
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  1. Council Identity &amp; Seal
+                  1. Council Identity, Address &amp; Seal
                 </h3>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
@@ -297,24 +406,67 @@ export function SettingsAndAuditView({
                       className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Council Address (Shown on PDF Reports &amp; Vouchers)
+                    </label>
+                    <input
+                      type="text"
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="e.g. Secretariat of the Island Council, Republic of Maldives"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Official Contact Email
+                    </label>
+                    <input
+                      type="email"
+                      value={contactEmail}
+                      onChange={(e) => setContactEmail(e.target.value)}
+                      placeholder="info@council.gov.mv"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Official Phone
+                    </label>
+                    <input
+                      type="text"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="+960 666-0000"
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    />
+                  </div>
                 </div>
 
                 <div className="mt-4">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Official Council Logo (Optional)
+                    Official Council Logo (Stored in Firebase Storage)
                   </label>
                   <div className="mt-1.5 flex items-center gap-4">
-                    {logoDataUrl && (
+                    {activeLogoSrc && (
                       <div className="relative h-14 w-14 overflow-hidden rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700">
                         <img
-                          src={logoDataUrl}
+                          src={activeLogoSrc}
                           alt="Council logo"
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-contain"
                         />
                         <button
                           type="button"
-                          onClick={() => setLogoDataUrl('')}
+                          onClick={() => {
+                            setLogoDataUrl('');
+                            setLogoFile(null);
+                            setLogoPreviewLocal('');
+                          }}
                           aria-label="Clear logo preview"
                           className="absolute right-0.5 top-0.5 rounded bg-slate-900/80 p-0.5 text-white hover:bg-red-600"
                         >
@@ -336,10 +488,10 @@ export function SettingsAndAuditView({
                 </div>
               </div>
 
-              {/* Section 2: Currency & Thresholds */}
+              {/* Section 2: Regional Format & Currency */}
               <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
                 <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  2. Currency &amp; Governance Limits
+                  2. Maldives Regional Formatting &amp; Currency
                 </h3>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div>
@@ -355,7 +507,7 @@ export function SettingsAndAuditView({
                       className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      e.g. $, MVR, £, €
+                      Default: MVR (Maldivian Rufiyaa)
                     </p>
                   </div>
 
@@ -376,14 +528,54 @@ export function SettingsAndAuditView({
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                       Preview:{' '}
                       <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                        {formatCurrency(1250, currencySymbol || '$', currencyPosition)}
+                        {formatCurrency(1250, currencySymbol || 'MVR', currencyPosition)}
                       </span>
                     </p>
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      High-Value Approval Limit
+                      Date Format
+                    </label>
+                    <select
+                      value={dateFormat}
+                      onChange={(e) => setDateFormat(e.target.value as DateFormatOption)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    >
+                      <option value="DD MMM YYYY">04 Dec 2026 (DD MMM YYYY)</option>
+                      <option value="DD/MM/YYYY">04/12/2026 (DD/MM/YYYY)</option>
+                      <option value="YYYY-MM-DD">2026-12-04 (YYYY-MM-DD)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Time Zone
+                    </label>
+                    <select
+                      value={timeZone}
+                      onChange={(e) => setTimeZone(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                    >
+                      {TIMEZONE_OPTIONS.map((tzOpt) => (
+                        <option key={tzOpt.id} value={tzOpt.id}>
+                          {tzOpt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 3: Governance & Approval Workflow */}
+              <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+                <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  3. Governance Limits &amp; Approval Workflow
+                </h3>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      High-Value Approval Limit ({currencySymbol || 'MVR'})
                     </label>
                     <input
                       type="number"
@@ -394,7 +586,7 @@ export function SettingsAndAuditView({
                       className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      Requires Council Executive sign-off
+                      Requisitions above this amount require Council Executive sign-off
                     </p>
                   </div>
 
@@ -412,6 +604,40 @@ export function SettingsAndAuditView({
                       className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tabular-nums text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                     />
                   </div>
+
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+                    <input
+                      type="checkbox"
+                      checked={requireDeptApproval}
+                      onChange={(e) => setRequireDeptApproval(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F9D8A]"
+                    />
+                    <span>
+                      <strong className="block text-slate-900 dark:text-slate-100">
+                        Require Section / Department Review Step
+                      </strong>
+                      <span className="text-slate-500">
+                        Submitted requests route through section review before executive sign-off.
+                      </span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs dark:border-slate-800 dark:bg-slate-950">
+                    <input
+                      type="checkbox"
+                      checked={requireExecHighValue}
+                      onChange={(e) => setRequireExecHighValue(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#0F9D8A]"
+                    />
+                    <span>
+                      <strong className="block text-slate-900 dark:text-slate-100">
+                        Require Executive Sign-Off on High-Value Requests
+                      </strong>
+                      <span className="text-slate-500">
+                        Enforces executive approval when estimated value exceeds threshold.
+                      </span>
+                    </span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -428,7 +654,7 @@ export function SettingsAndAuditView({
             </div>
           </form>
 
-          {/* Sample Data Tools (Moved here from Users) */}
+          {/* Sample Data Tools */}
           <section className="erp-card max-w-4xl p-6">
             <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
               <div className="flex items-start gap-3">
@@ -438,7 +664,7 @@ export function SettingsAndAuditView({
                 <div>
                   <h3 className="erp-section-title">Sample Dataset &amp; Role Testing Tools</h3>
                   <p className="erp-caption mt-1">
-                    Pre-load 30 realistic council items across 5 categories, 6 months of stock movements, and login accounts for all 5 non-admin roles. Records are permanently retained and cannot be deleted.
+                    Pre-load 30 realistic council items across 5 categories, 6 months of stock movements, and login accounts for non-admin roles. Records are permanently retained and cannot be deleted.
                   </p>
                 </div>
               </div>
@@ -515,7 +741,7 @@ export function SettingsAndAuditView({
                 <span className="tabular-nums">{filteredLogs.length}</span>)
               </h2>
               <p className="erp-caption mt-0.5">
-                Append-only log of logins, inventory changes, role updates, and system configuration events.
+                Append-only record of logins, stock transactions, procurement, stock counts, role updates, and settings changes.
               </p>
             </div>
           </div>
@@ -526,28 +752,68 @@ export function SettingsAndAuditView({
               setLogSearch(val);
               setPage(1);
             }}
-            searchPlaceholder="Search action, actor, target, or details..."
+            searchPlaceholder="Search action, reference, actor, target, or details..."
             columns={columns}
             onToggleColumn={handleToggleColumn}
             onExport={handleExportAudit}
             extraControls={
-              <select
-                value={moduleFilter}
-                onChange={(e) => {
-                  setModuleFilter(e.target.value);
-                  setPage(1);
-                }}
-                aria-label="Filter audit logs by module"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <option value="all">All Modules</option>
-                <option value="auth">Authentication</option>
-                <option value="inventory">Inventory</option>
-                <option value="stockIn">Stock In</option>
-                <option value="stockOut">Stock Out</option>
-                <option value="requests">Requests</option>
-                <option value="administration">Administration</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={moduleFilter}
+                  onChange={(e) => {
+                    setModuleFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter audit logs by module"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <option value="all">All Modules</option>
+                  <option value="auth">Authentication</option>
+                  <option value="inventory">Inventory</option>
+                  <option value="stockIn">Stock In</option>
+                  <option value="stockOut">Stock Out</option>
+                  <option value="requests">Requests</option>
+                  <option value="suppliers">Procurement &amp; Suppliers</option>
+                  <option value="stockCount">Stock Count &amp; Transfers</option>
+                  <option value="administration">Administration</option>
+                </select>
+                <select
+                  value={actorFilter}
+                  onChange={(e) => {
+                    setActorFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter audit logs by user"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <option value="all">All Users</option>
+                  {uniqueActors.map((a) => (
+                    <option key={a} value={a}>
+                      {a}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  aria-label="Audit from date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+                <input
+                  type="date"
+                  aria-label="Audit to date"
+                  value={toDateFilter}
+                  onChange={(e) => {
+                    setToDateFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                />
+              </div>
             }
           />
 
@@ -570,7 +836,8 @@ export function SettingsAndAuditView({
                     {visibleColumns.actor && <th className="px-4 py-3">User</th>}
                     {visibleColumns.module && <th className="px-4 py-3">Module</th>}
                     {visibleColumns.action && <th className="px-4 py-3">Action</th>}
-                    {visibleColumns.details && <th className="px-6 py-3">Details</th>}
+                    {visibleColumns.reference && <th className="px-4 py-3">Ref</th>}
+                    {visibleColumns.details && <th className="px-6 py-3">Details &amp; Diff</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -578,7 +845,7 @@ export function SettingsAndAuditView({
                     <tr key={log.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       {visibleColumns.timestamp && (
                         <td className="whitespace-nowrap px-6 py-3.5 font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {formatDateTime(log.createdAt)}
+                          {formatDateTime(log.createdAt, activeDateFmt, activeTz)}
                         </td>
                       )}
                       {visibleColumns.actor && (
@@ -596,9 +863,20 @@ export function SettingsAndAuditView({
                           {log.action}
                         </td>
                       )}
+                      {visibleColumns.reference && (
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-slate-500">
+                          {log.referenceNo || log.targetLabel || '—'}
+                        </td>
+                      )}
                       {visibleColumns.details && (
                         <td className="px-6 py-3.5 text-slate-600 dark:text-slate-300">
-                          {log.details}
+                          <p>{log.details}</p>
+                          {(log.previousValues || log.newValues) && (
+                            <p className="mt-1 font-mono text-[11px] text-slate-400">
+                              {log.previousValues ? `Before: ${log.previousValues} ` : ''}
+                              {log.newValues ? `→ After: ${log.newValues}` : ''}
+                            </p>
+                          )}
                         </td>
                       )}
                     </tr>

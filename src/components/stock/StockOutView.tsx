@@ -11,9 +11,12 @@ import {
   Eye,
   X,
 } from 'lucide-react';
-import { doc, getDoc, serverTimestamp, type WriteBatch } from 'firebase/firestore';
-import { db } from '@/src/firebase/client';
-import { commitOpsInChunks, recordAuditLog } from '@/src/firebase/seedService';
+import {
+  executeStockOutTransaction,
+  generateIdempotencyKey,
+  generateMovementReference,
+  MAX_VOUCHER_LINES,
+} from '@/src/firebase/stockService';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import {
@@ -27,7 +30,13 @@ import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
-import type { ItemWithCost, MasterLookup, StockMovement } from '@/src/types/inventory';
+import type {
+  AppNotification,
+  ItemWithCost,
+  MasterLookup,
+  StockMovement,
+  StockRequest,
+} from '@/src/types/inventory';
 
 interface StockOutLine {
   key: string;
@@ -39,20 +48,18 @@ interface StockOutViewProps {
   items: ItemWithCost[];
   departments: MasterLookup[];
   movements: StockMovement[];
+  approvedRequests?: StockRequest[];
+  notifications?: AppNotification[];
   loading: boolean;
   onViewItem: (itemId: string) => void;
-}
-
-function generateIssueRef(movements: StockMovement[]): string {
-  const year = new Date().getFullYear();
-  const count = movements.filter((m) => m.movementType === 'stock_out').length + 1;
-  return `ISS-${year}-${String(count).padStart(3, '0')}`;
 }
 
 export function StockOutView({
   items,
   departments,
   movements,
+  approvedRequests = [],
+  notifications = [],
   loading,
   onViewItem,
 }: StockOutViewProps) {
@@ -70,12 +77,25 @@ export function StockOutView({
     () => departments.filter((d) => d.isActive),
     [departments]
   );
+  const issuableRequests = useMemo(
+    () =>
+      approvedRequests.filter(
+        (r) =>
+          (r.status === 'approved' ||
+            r.status === 'president_approved' ||
+            r.status === 'secretary_approved' ||
+            r.status === 'partially_issued') &&
+          (r.lines?.some((l) => l.issuedQty < l.requestedQty) ?? false)
+      ),
+    [approvedRequests]
+  );
 
   // Issue form state
   const [effectiveDate, setEffectiveDate] = useState(() => toIsoDateLocal());
-  const [referenceNo, setReferenceNo] = useState(() => generateIssueRef(movements));
+  const [referenceNo, setReferenceNo] = useState(() => generateMovementReference('ISS'));
+  const [selectedRequestId, setSelectedRequestId] = useState('');
   const [departmentName, setDepartmentName] = useState(
-    () => activeDepartments[0]?.name || userProfile?.departmentName || 'Administration & Secretariat'
+    () => activeDepartments[0]?.name || userProfile?.departmentName || 'Admin'
   );
   const [givenByName, setGivenByName] = useState(() => userProfile?.fullName || '');
   const [recipientName, setRecipientName] = useState('');
@@ -170,7 +190,35 @@ export function StockOutView({
     setVisibleColumns((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleLinkRequest = (reqId: string) => {
+    setSelectedRequestId(reqId);
+    if (!reqId) return;
+    const req = issuableRequests.find((r) => r.id === reqId);
+    if (!req) return;
+    setDepartmentName(req.departmentName);
+    setRecipientName(req.requestedByName);
+    setReason(`Fulfilling Stock Request ${req.requestNo}`);
+    const outstanding = (req.lines ?? [])
+      .filter((l) => l.requestedQty - l.issuedQty > 0)
+      .slice(0, MAX_VOUCHER_LINES);
+    if (outstanding.length > 0) {
+      setLines(
+        outstanding.map((l, idx) => ({
+          key: `req_${Date.now()}_${idx}`,
+          itemId: l.itemId,
+          quantity: String(l.requestedQty - l.issuedQty),
+        }))
+      );
+    }
+  };
+
   const handleAddLine = () => {
+    if (lines.length >= MAX_VOUCHER_LINES) {
+      setFormError(
+        `A single atomic issue voucher supports up to ${MAX_VOUCHER_LINES} item lines.`
+      );
+      return;
+    }
     setLines((prev) => [
       ...prev,
       {
@@ -191,6 +239,7 @@ export function StockOutView({
 
   const handleResetForm = () => {
     setFormError(null);
+    setSelectedRequestId('');
     setLines([{ key: `out_${Date.now()}`, itemId: '', quantity: '1' }]);
     setRecipientName('');
     setReason('');
@@ -224,114 +273,45 @@ export function StockOutView({
       setFormError('Please select an item for every line or remove unused rows.');
       return;
     }
-
-    const seen = new Set<string>();
-    for (const line of lines) {
-      if (seen.has(line.itemId)) {
-        setFormError('Each item should only appear once per issue voucher.');
-        return;
-      }
-      seen.add(line.itemId);
-      const qty = Number(line.quantity);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        setFormError('Quantity to issue must be greater than zero.');
-        return;
-      }
-      const catalogItem = activeItems.find((i) => i.id === line.itemId);
-      if (catalogItem && qty > catalogItem.currentQty) {
-        setFormError(
-          `Cannot issue ${qty} ${catalogItem.unitName} of "${catalogItem.name}". Only ${catalogItem.currentQty} available in stock.`
-        );
-        return;
-      }
+    if (lines.length > MAX_VOUCHER_LINES) {
+      setFormError(`Maximum ${MAX_VOUCHER_LINES} item lines per issue voucher.`);
+      return;
     }
 
-    const cleanRef = referenceNo.trim() || generateIssueRef(movements);
+    const cleanRef = referenceNo.trim() || generateMovementReference('ISS');
     const cleanDept = departmentName.trim() || userProfile.departmentName;
-    const cleanRecipient = recipientName.trim();
-    const cleanReason = reason.trim();
 
     setSubmitting(true);
     try {
-      const now = serverTimestamp();
-      const ops: ((batch: WriteBatch) => void)[] = [];
-      const summaryParts: string[] = [];
-
-      for (const line of lines) {
-        const itemSnap = await getDoc(doc(db, 'items', line.itemId));
-        if (!itemSnap.exists()) {
-          throw new Error('One of the selected items no longer exists.');
-        }
-        const liveItem = itemSnap.data() as ItemWithCost;
-        const issueQty = Number(line.quantity);
-        const prevQty = Number(liveItem.currentQty) || 0;
-        if (issueQty > prevQty) {
-          throw new Error(
-            `Insufficient stock for "${liveItem.name}" (${liveItem.itemCode}). Requested ${issueQty}, available ${prevQty} ${liveItem.unitName}.`
-          );
-        }
-        const newQty = prevQty - issueQty;
-
-        ops.push((b) =>
-          b.update(doc(db, 'items', line.itemId), {
-            currentQty: newQty,
-            updatedByUid: userProfile.uid,
-            updatedAt: now,
-          })
-        );
-
-        const movId = `mov_out_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        ops.push((b) =>
-          b.set(doc(db, 'stockMovements', movId), {
-            id: movId,
-            itemId: liveItem.id,
-            itemCode: liveItem.itemCode,
-            itemName: liveItem.name,
-            movementType: 'stock_out',
-            quantityChange: -issueQty,
-            previousQty: prevQty,
-            newQty,
-            unitName: liveItem.unitName,
-            departmentName: cleanDept.slice(0, 100),
-            recipientName: cleanRecipient.slice(0, 100),
-            referenceNo: cleanRef.slice(0, 64),
-            reason: cleanReason.slice(0, 200),
-            ...(notes.trim() ? { notes: notes.trim().slice(0, 400) } : {}),
-            performedByUid: userProfile.uid,
-            performedByName: cleanGivenBy,
-            effectiveDate,
-            isSample: false,
-            orgId: 'council',
-            createdAt: now,
-          })
-        );
-
-        summaryParts.push(`${liveItem.itemCode} (-${issueQty} ${liveItem.unitName})`);
-      }
-
-      await commitOpsInChunks(ops, 6, 'stockOut');
-
-      await recordAuditLog({
-        action: 'STOCK_ISSUED',
-        module: 'stockOut',
-        targetLabel: cleanRef,
-        details: `Issued ${lines.length} item(s) to ${cleanDept} (Taken By: ${cleanRecipient}, Given By: ${cleanGivenBy}) under ${cleanRef}: ${summaryParts.join(', ')}.`,
+      const res = await executeStockOutTransaction({
+        lines: lines.map((l) => ({
+          itemId: l.itemId,
+          quantity: Number(l.quantity),
+        })),
+        departmentName: cleanDept,
+        givenByName: cleanGivenBy,
+        takenByName: recipientName.trim(),
+        referenceNo: cleanRef,
+        effectiveDate,
+        reason: reason.trim(),
+        notes: notes.trim() || undefined,
+        requestId: selectedRequestId || undefined,
+        existingNotifications: notifications,
         actorUid: userProfile.uid,
         actorName: userProfile.fullName,
         actorRole: userProfile.role,
+        idempotencyKey: generateIdempotencyKey('stock_out'),
       });
 
       showToast(
         'Stock Issued',
         'success',
-        `Issue voucher ${cleanRef} created for ${cleanDept}.`
+        `Issue voucher ${res.referenceNo} created atomically for ${cleanDept}.`
       );
 
       handleResetForm();
-      setReferenceNo(
-        `ISS-${new Date().getFullYear()}-${String(stockOutMovements.length + lines.length + 1).padStart(3, '0')}`
-      );
-      setVoucherRef(cleanRef);
+      setReferenceNo(generateMovementReference('ISS'));
+      setVoucherRef(res.referenceNo);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to issue stock.');
     } finally {
@@ -341,7 +321,11 @@ export function StockOutView({
 
   const handleExport = (format: 'csv' | 'xlsx') => {
     const rows = filteredHistory.map((m) => ({
-      'Issue Date': formatDate(m.effectiveDate || m.createdAt),
+      'Issue Date': formatDate(
+        m.effectiveDate || m.createdAt,
+        appConfig.dateFormat,
+        appConfig.timeZone
+      ),
       'Voucher No': m.referenceNo || '—',
       'Item Code': m.itemCode,
       'Item Name': m.itemName,
@@ -363,7 +347,7 @@ export function StockOutView({
       <div className="erp-card p-6">
         <h2 className="erp-section-title">Issue Stock &amp; Vouchers</h2>
         <p className="erp-caption mt-1">
-          Issue council items to departments and staff. Over-issuing beyond available balances is blocked, and printable signature vouchers are generated automatically.
+          Issue council items atomically to departments and staff. Concurrent over-issuing beyond available stock is blocked, and printable dual-custody vouchers are generated automatically.
         </p>
       </div>
 
@@ -391,6 +375,26 @@ export function StockOutView({
                 </div>
               )}
 
+              {issuableRequests.length > 0 && (
+                <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 dark:border-teal-900/50 dark:bg-teal-950/20">
+                  <label className="block text-xs font-semibold text-[#0F2A4A] dark:text-teal-300">
+                    Issue Against Approved Stock Request (Optional)
+                  </label>
+                  <select
+                    value={selectedRequestId}
+                    onChange={(e) => handleLinkRequest(e.target.value)}
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">Direct Issue Voucher (Unlinked)</option>
+                    {issuableRequests.map((req) => (
+                      <option key={req.id} value={req.id}>
+                        {req.requestNo} — {req.departmentName} ({req.requestedByName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               {/* Section 1: Voucher & Parties */}
               <div>
                 <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -415,7 +419,10 @@ export function StockOutView({
                       />
                     </div>
                     <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                      Recorded as <span className="font-mono font-medium">{formatDate(effectiveDate)}</span>
+                      Recorded as{' '}
+                      <span className="font-mono font-medium">
+                        {formatDate(effectiveDate, appConfig.dateFormat, appConfig.timeZone)}
+                      </span>
                     </p>
                   </div>
 
@@ -447,6 +454,8 @@ export function StockOutView({
                           {d.name}
                         </option>
                       ))}
+                      {!activeDepartments.some((d) => d.name === departmentName) &&
+                        departmentName && <option value={departmentName}>{departmentName}</option>}
                     </select>
                   </div>
                 </div>
@@ -492,12 +501,13 @@ export function StockOutView({
               <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
                 <div className="mb-3 flex items-center justify-between">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    2. Items to Issue (<span className="tabular-nums">{lines.length}</span>)
+                    2. Items to Issue (<span className="tabular-nums">{lines.length}</span> / {MAX_VOUCHER_LINES})
                   </h4>
                   <button
                     type="button"
                     onClick={handleAddLine}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
+                    disabled={lines.length >= MAX_VOUCHER_LINES}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
                   >
                     <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                     Add Line
@@ -774,7 +784,11 @@ export function StockOutView({
                     <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       {visibleColumns.date && (
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                          {formatDate(m.effectiveDate || m.createdAt)}
+                          {formatDate(
+                            m.effectiveDate || m.createdAt,
+                            appConfig.dateFormat,
+                            appConfig.timeZone
+                          )}
                         </td>
                       )}
                       {visibleColumns.voucher && (
@@ -893,7 +907,12 @@ export function StockOutView({
                     {voucherRef}
                   </p>
                   <p className="mt-0.5 text-slate-500">
-                    Issue Date: {formatDate(voucherRows[0].effectiveDate || voucherRows[0].createdAt)}
+                    Issue Date:{' '}
+                    {formatDate(
+                      voucherRows[0].effectiveDate || voucherRows[0].createdAt,
+                      appConfig.dateFormat,
+                      appConfig.timeZone
+                    )}
                   </p>
                 </div>
               </div>

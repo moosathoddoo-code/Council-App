@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Download, Upload, CheckCircle2, AlertCircle } from 'lucide-react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, type WriteBatch } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/firebase/client';
-import { recordAuditLog } from '@/src/firebase/seedService';
+import { commitOpsInChunks, recordAuditLog } from '@/src/firebase/seedService';
+import { makeEntityId } from '@/src/firebase/stockService';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import { downloadCsvTemplate } from '@/src/utils/dateFormat';
@@ -68,11 +69,15 @@ export function CsvImportModal({
     const parsed: ParsedRow[] = rawRows.map((r, idx) => {
       const code = String(r.itemCode || r['Item Code'] || '').trim().toUpperCase();
       const name = String(r.name || r['Item Name'] || '').trim();
-      const categoryName = String(r.categoryName || r['Category'] || categories[0]?.name || 'Office Supplies').trim();
+      const categoryName = String(
+        r.categoryName || r['Category'] || categories[0]?.name || 'Office Supplies'
+      ).trim();
       const unitName = String(r.unitName || r['Unit'] || units[0]?.name || 'Piece').trim();
       const currentQty = Number(r.currentQty ?? r['Current Quantity'] ?? 0);
       const reorderLevel = Number(r.reorderLevel ?? r['Reorder Level'] ?? 5);
-      const locationName = String(r.locationName || r['Location'] || locations[0]?.name || 'Main Store Room A').trim();
+      const locationName = String(
+        r.locationName || r['Location'] || locations[0]?.name || 'Main Store Room A'
+      ).trim();
       const supplierName = String(r.supplierName || r['Supplier'] || '').trim();
       const poNumber = String(r.poNumber || r['PO Number'] || '').trim().slice(0, 64);
       const description = String(r.description || r['Description'] || '').trim();
@@ -118,85 +123,100 @@ export function CsvImportModal({
     setImporting(true);
 
     try {
-      const batch = writeBatch(db);
       const now = serverTimestamp();
+      const ops: ((batch: WriteBatch) => void)[] = [];
 
-      validRows.slice(0, 150).forEach((row, idx) => {
-        const cat = categories.find((c) => c.name.toLowerCase() === row.categoryName.toLowerCase()) ?? categories[0];
-        const unit = units.find((u) => u.name.toLowerCase() === row.unitName.toLowerCase()) ?? units[0];
-        const loc = locations.find((l) => l.name.toLowerCase() === row.locationName.toLowerCase()) ?? locations[0];
+      validRows.slice(0, 150).forEach((row) => {
+        const cat =
+          categories.find((c) => c.name.toLowerCase() === row.categoryName.toLowerCase()) ??
+          categories[0];
+        const unit =
+          units.find((u) => u.name.toLowerCase() === row.unitName.toLowerCase()) ?? units[0];
+        const loc =
+          locations.find((l) => l.name.toLowerCase() === row.locationName.toLowerCase()) ??
+          locations[0];
 
-        const itemId = `imp_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-        batch.set(doc(db, 'items', itemId), {
-          id: itemId,
-          itemCode: row.itemCode,
-          name: row.name,
-          categoryId: cat?.id || 'cat_office',
-          categoryName: cat?.name || row.categoryName,
-          ...(row.description ? { description: row.description } : {}),
-          unitId: unit?.id || 'unit_piece',
-          unitName: unit?.name || row.unitName,
-          currentQty: row.currentQty,
-          reorderLevel: row.reorderLevel,
-          locationId: loc?.id || 'loc_store_a',
-          locationName: loc?.name || row.locationName,
-          ...(row.supplierName ? { supplierName: row.supplierName.slice(0, 120) } : {}),
-          ...(row.poNumber ? { poNumber: row.poNumber } : {}),
-          trackExpiry: Boolean(row.expiryDate),
-          ...(row.expiryDate ? { expiryDate: row.expiryDate } : {}),
-          isArchived: false,
-          isSample: false,
-          orgId: 'council',
-          createdByUid: userProfile.uid,
-          updatedByUid: userProfile.uid,
-          createdAt: now,
-          updatedAt: now,
-        });
+        const itemId = makeEntityId('imp');
+        const movId = row.currentQty > 0 ? makeEntityId('mov') : undefined;
 
-        batch.set(doc(db, 'itemCosts', itemId), {
-          itemId,
-          unitCost: canViewCosts ? row.unitCost : 0,
-          isSample: false,
-          orgId: 'council',
-          updatedByUid: userProfile.uid,
-          updatedAt: now,
-        });
-
-        if (row.currentQty > 0) {
-          const movId = `mov_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-          batch.set(doc(db, 'stockMovements', movId), {
-            id: movId,
-            itemId,
+        ops.push((batch) => {
+          batch.set(doc(db, 'items', itemId), {
+            id: itemId,
             itemCode: row.itemCode,
-            itemName: row.name,
-            movementType: 'initial',
-            quantityChange: row.currentQty,
-            previousQty: 0,
-            newQty: row.currentQty,
+            name: row.name,
+            categoryId: cat?.id || 'cat_office',
+            categoryName: cat?.name || row.categoryName,
+            ...(row.description ? { description: row.description.slice(0, 600) } : {}),
+            unitId: unit?.id || 'unit_piece',
             unitName: unit?.name || row.unitName,
-            ...(row.poNumber ? { poNumber: row.poNumber, referenceNo: row.poNumber } : {}),
-            reason: 'CSV bulk inventory import',
-            performedByUid: userProfile.uid,
-            performedByName: userProfile.fullName,
-            effectiveDate: new Date().toISOString().slice(0, 10),
+            currentQty: row.currentQty,
+            reorderLevel: row.reorderLevel,
+            locationId: loc?.id || 'loc_store_a',
+            locationName: loc?.name || row.locationName,
+            ...(row.supplierName ? { supplierName: row.supplierName.slice(0, 120) } : {}),
+            ...(row.poNumber ? { poNumber: row.poNumber } : {}),
+            ...(movId ? { lastMovementId: movId } : {}),
+            trackExpiry: Boolean(row.expiryDate),
+            ...(row.expiryDate ? { expiryDate: row.expiryDate } : {}),
+            isArchived: false,
             isSample: false,
             orgId: 'council',
+            createdByUid: userProfile.uid,
+            updatedByUid: userProfile.uid,
             createdAt: now,
+            updatedAt: now,
           });
-        }
+
+          batch.set(doc(db, 'itemCosts', itemId), {
+            itemId,
+            unitCost: canViewCosts ? row.unitCost : 0,
+            isSample: false,
+            orgId: 'council',
+            updatedByUid: userProfile.uid,
+            updatedAt: now,
+          });
+
+          if (movId && row.currentQty > 0) {
+            batch.set(doc(db, 'stockMovements', movId), {
+              id: movId,
+              itemId,
+              itemCode: row.itemCode,
+              itemName: row.name,
+              movementType: 'initial',
+              quantityChange: row.currentQty,
+              previousQty: 0,
+              newQty: row.currentQty,
+              unitName: unit?.name || row.unitName,
+              ...(row.poNumber ? { poNumber: row.poNumber, referenceNo: row.poNumber } : {}),
+              reason: 'CSV bulk inventory import',
+              performedByUid: userProfile.uid,
+              performedByName: userProfile.fullName,
+              effectiveDate: new Date().toISOString().slice(0, 10),
+              isSample: false,
+              orgId: 'council',
+              createdAt: now,
+            });
+          }
+        });
       });
 
-      await batch.commit();
+      // Commit 4 items per batch so paired rule reads stay well below Firestore's 20-read cap
+      await commitOpsInChunks(ops, 4, 'items/csvImport');
+
       await recordAuditLog({
         action: 'CSV_IMPORT',
         module: 'inventory',
-        details: `Imported ${validRows.length} inventory items via CSV.`,
+        details: `Imported ${Math.min(validRows.length, 150)} inventory items via CSV.`,
         actorUid: userProfile.uid,
         actorName: userProfile.fullName,
         actorRole: userProfile.role,
       });
 
-      showToast('CSV Import Complete', 'success', `${validRows.length} items added to inventory.`);
+      showToast(
+        'CSV Import Complete',
+        'success',
+        `${Math.min(validRows.length, 150)} items added to inventory.`
+      );
       setRows([]);
       onClose();
     } catch (error) {

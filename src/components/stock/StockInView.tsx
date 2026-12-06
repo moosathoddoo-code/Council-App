@@ -4,6 +4,7 @@ import {
   Plus,
   Trash2,
   Download,
+  ExternalLink,
   Printer,
   AlertCircle,
   CheckCircle2,
@@ -14,9 +15,21 @@ import {
   Eye,
   X,
 } from 'lucide-react';
-import { doc, getDoc, serverTimestamp, type WriteBatch } from 'firebase/firestore';
+import { doc, type WriteBatch } from 'firebase/firestore';
 import { db } from '@/src/firebase/client';
 import { commitOpsInChunks, recordAuditLog } from '@/src/firebase/seedService';
+import {
+  executeStockInTransaction,
+  generateIdempotencyKey,
+  generateMovementReference,
+  MAX_VOUCHER_LINES,
+} from '@/src/firebase/stockService';
+import {
+  deleteStorageObjectSafe,
+  resolveDocumentUrl,
+  uploadCouncilFile,
+  validateUploadFile,
+} from '@/src/firebase/storageService';
 import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import {
@@ -26,51 +39,18 @@ import {
   isDateWithinRange,
   toIsoDateLocal,
 } from '@/src/utils/dateFormat';
-import { compressImageToDataUrl } from '@/src/utils/imageCompress';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import { StatusPill } from '@/src/components/common/StatusBadge';
-import type { ItemWithCost, StockMovement } from '@/src/types/inventory';
-
-async function readPoFileToDataUrl(file: File): Promise<{ fileName: string; dataUrl: string }> {
-  const lower = file.name.toLowerCase();
-  const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(lower);
-  const isPdf = file.type === 'application/pdf' || lower.endsWith('.pdf');
-
-  if (isImage) {
-    const dataUrl = await compressImageToDataUrl(file, 960, 0.78);
-    if (dataUrl.length > 340000) {
-      throw new Error('Image PO is too large after compression. Please choose a smaller image.');
-    }
-    return { fileName: file.name.slice(0, 140), dataUrl };
-  }
-
-  if (isPdf) {
-    if (file.size > 240 * 1024) {
-      throw new Error(
-        'PDF file exceeds 240 KB. Please upload a smaller PDF or a photo/scan (JPG/PNG) of the PO.'
-      );
-    }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Failed to read the selected PDF file.'));
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.readAsDataURL(file);
-    });
-    if (!dataUrl || dataUrl.length > 340000) {
-      throw new Error('Encoded PDF exceeds size limit. Please upload a smaller PDF or JPG/PNG scan.');
-    }
-    return { fileName: file.name.slice(0, 140), dataUrl };
-  }
-
-  throw new Error('Unsupported file format. Please upload a PDF, PNG, JPG, or WebP Purchase Order.');
-}
+import type { ItemWithCost, PurchaseOrder, StockMovement } from '@/src/types/inventory';
 
 function getMovementPoStatus(m: StockMovement): 'uploaded' | 'pending' {
-  return m.poStatus === 'uploaded' || Boolean(m.poFileDataUrl) ? 'uploaded' : 'pending';
+  return m.poStatus === 'uploaded' || Boolean(m.poFileUrl) || Boolean(m.poFileDataUrl)
+    ? 'uploaded'
+    : 'pending';
 }
 
 interface StockInLine {
@@ -84,20 +64,16 @@ interface StockInLine {
 interface StockInViewProps {
   items: ItemWithCost[];
   movements: StockMovement[];
+  purchaseOrders?: PurchaseOrder[];
   loading: boolean;
   onAddNewItem: () => void;
   onViewItem: (itemId: string) => void;
 }
 
-function generateGrnRef(movements: StockMovement[]): string {
-  const year = new Date().getFullYear();
-  const count = movements.filter((m) => m.movementType === 'stock_in').length + 1;
-  return `GRN-${year}-${String(count).padStart(3, '0')}`;
-}
-
 export function StockInView({
   items,
   movements,
+  purchaseOrders = [],
   loading,
   onAddNewItem,
   onViewItem,
@@ -116,22 +92,36 @@ export function StockInView({
     [items]
   );
 
+  const openPurchaseOrders = useMemo(
+    () =>
+      purchaseOrders.filter(
+        (po) =>
+          po.status === 'approved' ||
+          po.status === 'ordered' ||
+          po.status === 'partially_received'
+      ),
+    [purchaseOrders]
+  );
+
   const knownSuppliers = useMemo(() => {
     const set = new Set<string>();
     items.forEach((i) => {
       if (i.supplierName?.trim()) set.add(i.supplierName.trim());
     });
+    purchaseOrders.forEach((po) => {
+      if (po.supplierName?.trim()) set.add(po.supplierName.trim());
+    });
     return Array.from(set).sort();
-  }, [items]);
+  }, [items, purchaseOrders]);
 
   // Receive form state
   const [effectiveDate, setEffectiveDate] = useState(() => toIsoDateLocal());
-  const [referenceNo, setReferenceNo] = useState(() => generateGrnRef(movements));
+  const [referenceNo, setReferenceNo] = useState(() => generateMovementReference('GRN'));
+  const [selectedPoId, setSelectedPoId] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [poNumber, setPoNumber] = useState('');
+  const [poSelectedFile, setPoSelectedFile] = useState<File | null>(null);
   const [poFileName, setPoFileName] = useState('');
-  const [poFileDataUrl, setPoFileDataUrl] = useState('');
-  const [poReading, setPoReading] = useState(false);
   const [notes, setNotes] = useState('');
   const [lines, setLines] = useState<StockInLine[]>([
     { key: 'line_1', itemId: '', quantity: '1', unitCost: '', expiryDate: '' },
@@ -162,8 +152,8 @@ export function StockInView({
   const [previewPoMovement, setPreviewPoMovement] = useState<StockMovement | null>(null);
   const [attachTarget, setAttachTarget] = useState<StockMovement | null>(null);
   const [attachPoNumber, setAttachPoNumber] = useState('');
+  const [attachSelectedFile, setAttachSelectedFile] = useState<File | null>(null);
   const [attachFileName, setAttachFileName] = useState('');
-  const [attachFileDataUrl, setAttachFileDataUrl] = useState('');
   const [attachApplyAllGrn, setAttachApplyAllGrn] = useState(true);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [attachSaving, setAttachSaving] = useState(false);
@@ -235,7 +225,36 @@ export function StockInView({
     setVisibleColumns((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const handleSelectPurchaseOrder = (poId: string) => {
+    setSelectedPoId(poId);
+    if (!poId) return;
+    const po = openPurchaseOrders.find((p) => p.id === poId);
+    if (!po) return;
+    setSupplierName(po.supplierName);
+    setPoNumber(po.poNumber);
+    const outstandingLines = po.lines
+      .filter((l) => l.orderedQty - l.receivedQty > 0)
+      .slice(0, MAX_VOUCHER_LINES);
+    if (outstandingLines.length > 0) {
+      setLines(
+        outstandingLines.map((l, idx) => ({
+          key: `po_${Date.now()}_${idx}`,
+          itemId: l.itemId,
+          quantity: String(l.orderedQty - l.receivedQty),
+          unitCost: canViewCosts ? String(l.unitCost) : '',
+          expiryDate: '',
+        }))
+      );
+    }
+  };
+
   const handleAddLine = () => {
+    if (lines.length >= MAX_VOUCHER_LINES) {
+      setFormError(
+        `A single atomic receipt voucher is limited to ${MAX_VOUCHER_LINES} item lines.`
+      );
+      return;
+    }
     setLines((prev) => [
       ...prev,
       {
@@ -276,12 +295,13 @@ export function StockInView({
 
   const handleResetForm = () => {
     setFormError(null);
+    setSelectedPoId('');
     setLines([{ key: `line_${Date.now()}`, itemId: '', quantity: '1', unitCost: '', expiryDate: '' }]);
     setNotes('');
     setSupplierName('');
     setPoNumber('');
+    setPoSelectedFile(null);
     setPoFileName('');
-    setPoFileDataUrl('');
     setEffectiveDate(toIsoDateLocal());
   };
 
@@ -294,201 +314,143 @@ export function StockInView({
       setFormError('Please select the date goods were received.');
       return;
     }
-
-    const cleanRef = referenceNo.trim() || generateGrnRef(movements);
-    const cleanSupplier = supplierName.trim();
-    const cleanPoNumber = poNumber.trim().slice(0, 64);
-    const hasPoFile = Boolean(poFileDataUrl);
-    const poStatus: 'uploaded' | 'pending' = hasPoFile ? 'uploaded' : 'pending';
-
     if (lines.some((l) => !l.itemId)) {
       setFormError('Please select an inventory item on every line or remove blank lines.');
       return;
     }
-
-    const seenIds = new Set<string>();
-    for (const line of lines) {
-      if (seenIds.has(line.itemId)) {
-        setFormError('Each item should only appear once per receipt. Combine quantities on one line.');
-        return;
-      }
-      seenIds.add(line.itemId);
-      const qty = Number(line.quantity);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        setFormError('Every received quantity must be greater than zero.');
-        return;
-      }
-      if (canViewCosts && line.unitCost.trim() !== '') {
-        const cost = Number(line.unitCost);
-        if (!Number.isFinite(cost) || cost < 0) {
-          setFormError('Unit cost cannot be negative.');
-          return;
-        }
-      }
+    if (lines.length > MAX_VOUCHER_LINES) {
+      setFormError(`Maximum ${MAX_VOUCHER_LINES} item lines per receipt.`);
+      return;
     }
 
+    const cleanRef = referenceNo.trim() || generateMovementReference('GRN');
+    const cleanSupplier = supplierName.trim();
+    const cleanPoNumber = poNumber.trim().slice(0, 64);
+
+    let uploadedStoragePath: string | undefined;
     setSubmitting(true);
     try {
-      const now = serverTimestamp();
-      const ops: ((batch: WriteBatch) => void)[] = [];
-      const summaryParts: string[] = [];
+      let poStatus: 'uploaded' | 'pending' = 'pending';
+      let uploadedMeta:
+        | { fileName: string; storagePath: string; downloadUrl: string; mimeType: string; sizeBytes: number }
+        | undefined;
 
-      for (const line of lines) {
-        const itemSnap = await getDoc(doc(db, 'items', line.itemId));
-        if (!itemSnap.exists()) {
-          throw new Error('One of the selected items no longer exists.');
-        }
-        const liveItem = itemSnap.data() as ItemWithCost;
-        const addQty = Number(line.quantity);
-        const prevQty = Number(liveItem.currentQty) || 0;
-        const newQty = prevQty + addQty;
-
-        const itemUpdate: Record<string, unknown> = {
-          currentQty: newQty,
-          updatedByUid: userProfile.uid,
-          updatedAt: now,
-        };
-        if (cleanSupplier) {
-          itemUpdate.supplierName = cleanSupplier.slice(0, 120);
-        }
-        if (liveItem.trackExpiry && line.expiryDate) {
-          itemUpdate.expiryDate = line.expiryDate;
-        }
-
-        ops.push((b) => b.update(doc(db, 'items', line.itemId), itemUpdate));
-
-        if (canViewCosts && line.unitCost.trim() !== '') {
-          const parsedCost = Number(line.unitCost);
-          ops.push((b) =>
-            b.set(doc(db, 'itemCosts', line.itemId), {
-              itemId: line.itemId,
-              unitCost: parsedCost,
-              isSample: Boolean(liveItem.isSample),
-              orgId: 'council',
-              updatedByUid: userProfile.uid,
-              updatedAt: now,
-            })
-          );
-        }
-
-        const movId = `mov_in_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        ops.push((b) =>
-          b.set(doc(db, 'stockMovements', movId), {
-            id: movId,
-            itemId: liveItem.id,
-            itemCode: liveItem.itemCode,
-            itemName: liveItem.name,
-            movementType: 'stock_in',
-            quantityChange: addQty,
-            previousQty: prevQty,
-            newQty,
-            unitName: liveItem.unitName,
-            ...(cleanSupplier ? { supplierName: cleanSupplier.slice(0, 120) } : {}),
-            referenceNo: cleanRef.slice(0, 64),
-            reason: cleanSupplier
-              ? `Goods received from ${cleanSupplier}`
-              : 'Goods received into store',
-            ...(notes.trim() ? { notes: notes.trim().slice(0, 400) } : {}),
-            performedByUid: userProfile.uid,
-            performedByName: userProfile.fullName,
-            effectiveDate,
-            poStatus,
-            ...(cleanPoNumber ? { poNumber: cleanPoNumber } : {}),
-            ...(hasPoFile ? { poFileName: poFileName.slice(0, 140), poFileDataUrl } : {}),
-            isSample: false,
-            orgId: 'council',
-            createdAt: now,
-          })
-        );
-
-        summaryParts.push(`${liveItem.itemCode} (+${addQty} ${liveItem.unitName})`);
+      if (poSelectedFile) {
+        uploadedMeta = await uploadCouncilFile({
+          file: poSelectedFile,
+          folder: 'purchase-orders',
+          recordId: cleanRef,
+        });
+        uploadedStoragePath = uploadedMeta.storagePath;
+        poStatus = 'uploaded';
       }
 
-      await commitOpsInChunks(ops, 6, 'stockIn');
+      const selectedPo = openPurchaseOrders.find((p) => p.id === selectedPoId);
 
-      await recordAuditLog({
-        action: 'STOCK_RECEIVED',
-        module: 'stockIn',
-        targetLabel: cleanRef,
-        details: `Received ${lines.length} item(s) under ${cleanRef} (PO: ${
-          poStatus === 'uploaded' ? `Uploaded${cleanPoNumber ? ` #${cleanPoNumber}` : ''}` : 'Pending'
-        }): ${summaryParts.join(', ')}.`,
+      const res = await executeStockInTransaction({
+        lines: lines.map((l) => ({
+          itemId: l.itemId,
+          quantity: Number(l.quantity),
+          ...(canViewCosts && l.unitCost.trim() !== '' ? { unitCost: Number(l.unitCost) } : {}),
+          ...(l.expiryDate ? { expiryDate: l.expiryDate } : {}),
+        })),
+        supplierName: cleanSupplier || selectedPo?.supplierName || 'Council Supplier',
+        supplierId: selectedPo?.supplierId,
+        referenceNo: cleanRef,
+        effectiveDate,
+        notes: notes.trim() || undefined,
+        poStatus,
+        poNumber: cleanPoNumber || undefined,
+        poFileName: uploadedMeta?.fileName,
+        poStoragePath: uploadedMeta?.storagePath,
+        poFileUrl: uploadedMeta?.downloadUrl,
+        poMimeType: uploadedMeta?.mimeType,
+        poFileSize: uploadedMeta?.sizeBytes,
+        purchaseOrderId: selectedPoId || undefined,
+        updateItemCosts: canViewCosts,
         actorUid: userProfile.uid,
         actorName: userProfile.fullName,
         actorRole: userProfile.role,
+        idempotencyKey: generateIdempotencyKey('stock_in'),
       });
 
       showToast(
         'Stock Received',
-        hasPoFile ? 'success' : 'warning',
-        hasPoFile
-          ? `${cleanRef} recorded with Purchase Order attached.`
-          : `${cleanRef} recorded. No PO uploaded — marked as Pending.`
+        poStatus === 'uploaded' ? 'success' : 'warning',
+        poStatus === 'uploaded'
+          ? `${res.referenceNo} recorded atomically with Purchase Order attached.`
+          : `${res.referenceNo} recorded atomically. No PO uploaded — marked as Pending.`
       );
 
       handleResetForm();
-      setReferenceNo(
-        `GRN-${new Date().getFullYear()}-${String(stockInMovements.length + lines.length + 1).padStart(3, '0')}`
-      );
-      setGrnModalRef(cleanRef);
+      setReferenceNo(generateMovementReference('GRN'));
+      setGrnModalRef(res.referenceNo);
     } catch (err) {
+      if (uploadedStoragePath) {
+        await deleteStorageObjectSafe(uploadedStoragePath);
+      }
       setFormError(err instanceof Error ? err.message : 'Unable to record received stock.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSelectPoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectPoFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setFormError(null);
-    setPoReading(true);
     try {
-      const { fileName, dataUrl } = await readPoFileToDataUrl(file);
-      setPoFileName(fileName);
-      setPoFileDataUrl(dataUrl);
+      validateUploadFile(file);
+      setPoSelectedFile(file);
+      setPoFileName(file.name.slice(0, 140));
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Could not load PO file.');
-    } finally {
-      setPoReading(false);
+      setFormError(err instanceof Error ? err.message : 'Invalid Purchase Order file.');
     }
   };
 
   const openAttachPoModal = (movement: StockMovement) => {
     setAttachTarget(movement);
     setAttachPoNumber(movement.poNumber || '');
+    setAttachSelectedFile(null);
     setAttachFileName('');
-    setAttachFileDataUrl('');
     setAttachApplyAllGrn(true);
     setAttachError(null);
   };
 
-  const handleSelectAttachFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSelectAttachFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setAttachError(null);
     try {
-      const { fileName, dataUrl } = await readPoFileToDataUrl(file);
-      setAttachFileName(fileName);
-      setAttachFileDataUrl(dataUrl);
+      validateUploadFile(file);
+      setAttachSelectedFile(file);
+      setAttachFileName(file.name.slice(0, 140));
     } catch (err) {
-      setAttachError(err instanceof Error ? err.message : 'Could not load PO file.');
+      setAttachError(err instanceof Error ? err.message : 'Invalid Purchase Order file.');
     }
   };
 
   const handleSaveAttachedPo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!attachTarget || !userProfile) return;
-    if (!attachFileDataUrl) {
-      setAttachError('Please select a Purchase Order file (PDF or image) to upload.');
+    if (!attachSelectedFile) {
+      setAttachError('Please select a Purchase Order file (PDF, image, DOCX, or XLSX) to upload.');
       return;
     }
 
     setAttachSaving(true);
     setAttachError(null);
+    let uploadedStoragePath: string | undefined;
     try {
+      const uploaded = await uploadCouncilFile({
+        file: attachSelectedFile,
+        folder: 'purchase-orders',
+        recordId: attachTarget.referenceNo || attachTarget.id,
+      });
+      uploadedStoragePath = uploaded.storagePath;
+
       const targets =
         attachApplyAllGrn && attachTarget.referenceNo
           ? stockInMovements.filter(
@@ -502,8 +464,11 @@ export function StockInView({
       const ops: ((batch: WriteBatch) => void)[] = targets.map((m) => (b) => {
         const patch: Record<string, unknown> = {
           poStatus: 'uploaded',
-          poFileName: attachFileName.slice(0, 140),
-          poFileDataUrl: attachFileDataUrl,
+          poFileName: uploaded.fileName,
+          poStoragePath: uploaded.storagePath,
+          poFileUrl: uploaded.downloadUrl,
+          poMimeType: uploaded.mimeType,
+          poFileSize: uploaded.sizeBytes,
         };
         if (cleanPoNum) {
           patch.poNumber = cleanPoNum;
@@ -511,13 +476,14 @@ export function StockInView({
         b.update(doc(db, 'stockMovements', m.id), patch);
       });
 
-      await commitOpsInChunks(ops, 10, 'stockIn');
+      await commitOpsInChunks(ops, 8, 'stockIn');
 
       await recordAuditLog({
         action: 'PO_UPLOADED',
         module: 'stockIn',
         targetLabel: attachTarget.referenceNo || attachTarget.itemCode,
-        details: `Uploaded Purchase Order (${attachFileName}${
+        referenceNo: cleanPoNum || attachTarget.referenceNo,
+        details: `Uploaded Purchase Order (${uploaded.fileName}${
           cleanPoNum ? `, PO #${cleanPoNum}` : ''
         }) for ${targets.length} pending receipt line(s).`,
         actorUid: userProfile.uid,
@@ -532,6 +498,9 @@ export function StockInView({
       );
       setAttachTarget(null);
     } catch (err) {
+      if (uploadedStoragePath) {
+        await deleteStorageObjectSafe(uploadedStoragePath);
+      }
       setAttachError(err instanceof Error ? err.message : 'Unable to save Purchase Order.');
     } finally {
       setAttachSaving(false);
@@ -540,7 +509,11 @@ export function StockInView({
 
   const handleExport = (format: 'csv' | 'xlsx') => {
     const rows = filteredHistory.map((m) => ({
-      'Date Received': formatDate(m.effectiveDate || m.createdAt),
+      'Date Received': formatDate(
+        m.effectiveDate || m.createdAt,
+        appConfig.dateFormat,
+        appConfig.timeZone
+      ),
       'Reference / GRN': m.referenceNo || '—',
       'PO Number': m.poNumber || '—',
       'PO Status': getMovementPoStatus(m) === 'uploaded' ? 'Uploaded' : 'Pending',
@@ -558,6 +531,19 @@ export function StockInView({
     showToast(`Exported ${format.toUpperCase()}`, 'success', `${rows.length} stock-in records exported.`);
   };
 
+  const previewPoUrl = previewPoMovement
+    ? resolveDocumentUrl({
+        storageUrl: previewPoMovement.poFileUrl,
+        legacyDataUrl: previewPoMovement.poFileDataUrl,
+      })
+    : null;
+  const previewIsImage = Boolean(
+    previewPoUrl &&
+      (previewPoUrl.startsWith('data:image/') ||
+        previewPoMovement?.poMimeType?.startsWith('image/') ||
+        /\.(png|jpe?g|webp)(\?|$)/i.test(previewPoUrl))
+  );
+
   return (
     <div className="space-y-6">
       {/* Page Intro Bar */}
@@ -565,7 +551,7 @@ export function StockInView({
         <div>
           <h2 className="erp-section-title">Goods Received Entry</h2>
           <p className="erp-caption mt-1">
-            Record incoming council supplies and attach Purchase Orders. Stock balances update immediately.
+            Record incoming council supplies atomically against Purchase Orders. Stock balances and PO progress update together.
           </p>
         </div>
 
@@ -593,7 +579,7 @@ export function StockInView({
             <div>
               <h3 className="erp-section-title">New Stock Receipt (GRN)</h3>
               <p className="erp-caption">
-                Complete receipt metadata, item lines, and optional Purchase Order attachment.
+                Complete receipt metadata, link an open PO if applicable, and attach the PO file.
               </p>
             </div>
           </div>
@@ -622,6 +608,26 @@ export function StockInView({
                   </div>
                 )}
 
+                {openPurchaseOrders.length > 0 && (
+                  <div className="rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 dark:border-teal-900/50 dark:bg-teal-950/20">
+                    <label className="block text-xs font-semibold text-[#0F2A4A] dark:text-teal-300">
+                      Link Approved / Open Purchase Order (Optional)
+                    </label>
+                    <select
+                      value={selectedPoId}
+                      onChange={(e) => handleSelectPurchaseOrder(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      <option value="">Direct Stock Receipt (No PO Link)</option>
+                      {openPurchaseOrders.map((po) => (
+                        <option key={po.id} value={po.id}>
+                          {po.poNumber} — {po.supplierName} ({po.totalReceivedQty}/{po.totalOrderedQty} received · {po.status.replace('_', ' ')})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 {/* Section 1: Receipt Metadata */}
                 <div>
                   <h4 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -646,7 +652,10 @@ export function StockInView({
                         />
                       </div>
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        Recorded as <span className="font-mono font-medium">{formatDate(effectiveDate)}</span>
+                        Recorded as{' '}
+                        <span className="font-mono font-medium">
+                          {formatDate(effectiveDate, appConfig.dateFormat, appConfig.timeZone)}
+                        </span>
                       </p>
                     </div>
 
@@ -659,11 +668,11 @@ export function StockInView({
                         required
                         value={referenceNo}
                         onChange={(e) => setReferenceNo(e.target.value)}
-                        placeholder="GRN-2026-001"
+                        placeholder="GRN-20261206-0001"
                         className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        Auto-numbered voucher reference
+                        Unique voucher reference
                       </p>
                     </div>
 
@@ -676,7 +685,7 @@ export function StockInView({
                         list="stock-in-suppliers"
                         value={supplierName}
                         onChange={(e) => setSupplierName(e.target.value)}
-                        placeholder="e.g. Civic Stationery Ltd."
+                        placeholder="e.g. Malé Stationery Ltd."
                         className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F9D8A] focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                       />
                       <datalist id="stock-in-suppliers">
@@ -704,12 +713,13 @@ export function StockInView({
                 <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
                   <div className="mb-3 flex items-center justify-between">
                     <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      2. Items Received (<span className="tabular-nums">{lines.length}</span>)
+                      2. Items Received (<span className="tabular-nums">{lines.length}</span> / {MAX_VOUCHER_LINES})
                     </h4>
                     <button
                       type="button"
                       onClick={handleAddLine}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
+                      disabled={lines.length >= MAX_VOUCHER_LINES}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#0F2A4A] hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-teal-400"
                     >
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                       Add Line
@@ -836,10 +846,10 @@ export function StockInView({
                         3. Purchase Order (PO) Attachment
                       </h4>
                       <p className="erp-caption mt-0.5">
-                        Upload the Purchase Order (PDF, JPG, PNG, WebP). Entries without a PO are marked Pending until uploaded.
+                        Upload the Purchase Order (PDF, JPG, PNG, WebP, DOCX, XLSX up to 10 MB). Entries without a PO are marked Pending until uploaded.
                       </p>
                     </div>
-                    {poFileDataUrl ? (
+                    {poSelectedFile ? (
                       <StatusPill
                         tone="success"
                         label="PO Uploaded"
@@ -870,23 +880,21 @@ export function StockInView({
 
                     <div className="md:col-span-2">
                       <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                        PO Document (PDF max 240 KB or Image)
+                        PO Document (Firebase Storage)
                       </label>
                       <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
                         <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                           <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
-                          <span>
-                            {poReading ? 'Processing file...' : poFileDataUrl ? 'Replace PO File' : 'Choose PO File'}
-                          </span>
+                          <span>{poSelectedFile ? 'Replace PO File' : 'Choose PO File'}</span>
                           <input
                             type="file"
-                            accept=".pdf,image/png,image/jpeg,image/webp"
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,image/png,image/jpeg,image/webp"
                             onChange={handleSelectPoFile}
                             className="sr-only"
                           />
                         </label>
 
-                        {poFileDataUrl ? (
+                        {poSelectedFile ? (
                           <div className="flex min-w-0 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs dark:border-emerald-900/50 dark:bg-slate-900">
                             <FileText className="h-3.5 w-3.5 shrink-0 text-emerald-600" strokeWidth={1.75} />
                             <span className="max-w-[200px] truncate font-medium text-slate-800 dark:text-slate-200">
@@ -895,8 +903,8 @@ export function StockInView({
                             <button
                               type="button"
                               onClick={() => {
+                                setPoSelectedFile(null);
                                 setPoFileName('');
-                                setPoFileDataUrl('');
                               }}
                               title="Remove PO file"
                               className="rounded p-0.5 text-slate-400 hover:text-red-600"
@@ -941,7 +949,7 @@ export function StockInView({
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || poReading}
+                  disabled={submitting}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#0F2A4A] px-5 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
                 >
                   <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
@@ -1056,6 +1064,10 @@ export function StockInView({
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paginatedHistory.map((m) => {
                   const poSt = getMovementPoStatus(m);
+                  const docUrl = resolveDocumentUrl({
+                    storageUrl: m.poFileUrl,
+                    legacyDataUrl: m.poFileDataUrl,
+                  });
                   const rowActions: RowActionItem[] = [
                     {
                       label: 'View GRN Voucher',
@@ -1066,7 +1078,7 @@ export function StockInView({
                     {
                       label: 'Preview Uploaded PO',
                       icon: <Eye className="h-3.5 w-3.5" strokeWidth={1.75} />,
-                      hidden: !(poSt === 'uploaded' && m.poFileDataUrl),
+                      hidden: !docUrl,
                       onClick: () => setPreviewPoMovement(m),
                     },
                     {
@@ -1087,7 +1099,11 @@ export function StockInView({
                     <tr key={m.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       {visibleColumns.date && (
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                          {formatDate(m.effectiveDate || m.createdAt)}
+                          {formatDate(
+                            m.effectiveDate || m.createdAt,
+                            appConfig.dateFormat,
+                            appConfig.timeZone
+                          )}
                         </td>
                       )}
                       {visibleColumns.reference && (
@@ -1150,7 +1166,10 @@ export function StockInView({
                         </td>
                       )}
                       <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                        <RowActionMenu items={rowActions} ariaLabel={`Actions for ${m.referenceNo || m.itemCode}`} />
+                        <RowActionMenu
+                          items={rowActions}
+                          ariaLabel={`Actions for ${m.referenceNo || m.itemCode}`}
+                        />
                       </td>
                     </tr>
                   );
@@ -1220,7 +1239,12 @@ export function StockInView({
                     {grnModalRef}
                   </p>
                   <p className="mt-0.5 text-slate-500">
-                    Date: {formatDate(grnVoucherRows[0].effectiveDate || grnVoucherRows[0].createdAt)}
+                    Date:{' '}
+                    {formatDate(
+                      grnVoucherRows[0].effectiveDate || grnVoucherRows[0].createdAt,
+                      appConfig.dateFormat,
+                      appConfig.timeZone
+                    )}
                   </p>
                 </div>
               </div>
@@ -1270,7 +1294,11 @@ export function StockInView({
                         </td>
                         {canViewCosts && (
                           <td className="px-3 py-2 text-right font-mono tabular-nums">
-                            {formatCurrency(val, appConfig.currencySymbol, appConfig.currencyPosition)}
+                            {formatCurrency(
+                              val,
+                              appConfig.currencySymbol,
+                              appConfig.currencyPosition
+                            )}
                           </td>
                         )}
                       </tr>
@@ -1331,7 +1359,7 @@ export function StockInView({
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#163861] disabled:opacity-60"
             >
               <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
-              {attachSaving ? 'Saving...' : 'Save & Mark Uploaded'}
+              {attachSaving ? 'Uploading...' : 'Save & Mark Uploaded'}
             </button>
           </>
         }
@@ -1360,15 +1388,15 @@ export function StockInView({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Purchase Order File (PDF max 240 KB or Image) *
+                Purchase Order File (PDF, Image, DOCX, XLSX up to 10 MB) *
               </label>
               <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   <Upload className="h-3.5 w-3.5 text-[#0F9D8A]" strokeWidth={1.75} />
-                  <span>{attachFileDataUrl ? 'Change File' : 'Select PO File'}</span>
+                  <span>{attachSelectedFile ? 'Change File' : 'Select PO File'}</span>
                   <input
                     type="file"
-                    accept=".pdf,image/png,image/jpeg,image/webp"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,image/png,image/jpeg,image/webp"
                     onChange={handleSelectAttachFile}
                     className="sr-only"
                   />
@@ -1402,7 +1430,7 @@ export function StockInView({
       </SideDrawer>
 
       {/* Preview Uploaded PO Modal */}
-      {previewPoMovement && previewPoMovement.poFileDataUrl && (
+      {previewPoMovement && previewPoUrl && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1412,7 +1440,10 @@ export function StockInView({
             <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
               <div className="min-w-0">
                 <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-                  Purchase Order — {previewPoMovement.poNumber || previewPoMovement.referenceNo || previewPoMovement.itemCode}
+                  Purchase Order —{' '}
+                  {previewPoMovement.poNumber ||
+                    previewPoMovement.referenceNo ||
+                    previewPoMovement.itemCode}
                 </h3>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                   {previewPoMovement.poFileName || 'Attached Purchase Order'}
@@ -1420,12 +1451,18 @@ export function StockInView({
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={previewPoMovement.poFileDataUrl}
+                  href={previewPoUrl}
+                  target="_blank"
+                  rel="noreferrer"
                   download={previewPoMovement.poFileName || 'purchase-order'}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2A4A] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#163861]"
                 >
-                  <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Download
+                  {previewPoUrl.startsWith('https://') ? (
+                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  )}
+                  Open / Download
                 </a>
                 <button
                   type="button"
@@ -1438,16 +1475,16 @@ export function StockInView({
             </div>
 
             <div className="flex-1 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-950">
-              {previewPoMovement.poFileDataUrl.startsWith('data:image/') ? (
+              {previewIsImage ? (
                 <img
-                  src={previewPoMovement.poFileDataUrl}
+                  src={previewPoUrl}
                   alt={previewPoMovement.poFileName || 'Purchase Order'}
                   className="mx-auto max-h-[70vh] w-auto object-contain"
                 />
               ) : (
                 <iframe
                   title={previewPoMovement.poFileName || 'Purchase Order PDF'}
-                  src={previewPoMovement.poFileDataUrl}
+                  src={previewPoUrl}
                   className="h-[68vh] w-full rounded border-0 bg-white"
                 />
               )}

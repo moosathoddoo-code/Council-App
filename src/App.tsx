@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   collection,
   doc,
-  getDoc,
   onSnapshot,
   query,
   serverTimestamp,
@@ -33,21 +32,26 @@ import { PermissionsMatrixView } from '@/src/components/admin/PermissionsMatrixV
 import { UserManagementView } from '@/src/components/admin/UserManagementView';
 import { SettingsAndAuditView } from '@/src/components/admin/SettingsAndAuditView';
 import { HelpGuideView } from '@/src/components/help/HelpGuideView';
-import { ModuleRoadmapView } from '@/src/components/common/ModuleRoadmapView';
 import { StockInView } from '@/src/components/stock/StockInView';
 import { StockOutView } from '@/src/components/stock/StockOutView';
 import { StockRequestsView } from '@/src/components/requests/StockRequestsView';
+import { SuppliersAndPOView } from '@/src/components/procurement/SuppliersAndPOView';
+import { StockCountAndTransferView } from '@/src/components/stock/StockCountAndTransferView';
 import { ReportsView } from '@/src/components/reports/ReportsView';
 import type {
   AppNotification,
   AppRoute,
+  AuditLog,
   InventoryItem,
   ItemCost,
   ItemWithCost,
   MasterLookup,
+  PurchaseOrder,
   RoleDefinition,
+  StockCountRecord,
   StockMovement,
   StockRequest,
+  SupplierRecord,
   UserDirectoryEntry,
 } from '@/src/types/inventory';
 
@@ -97,6 +101,10 @@ function AuthenticatedWorkspace() {
   const [costMap, setCostMap] = useState<Record<string, number>>({});
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [requests, setRequests] = useState<StockRequest[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [stockCounts, setStockCounts] = useState<StockCountRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [userDirectory, setUserDirectory] = useState<UserDirectoryEntry[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
@@ -115,6 +123,37 @@ function AuthenticatedWorkspace() {
     userProfile?.role === 'administrator' ||
     hasPermission('requests', 'viewAll') ||
     hasPermission('requests', 'approve');
+  const canReadInventory =
+    hasPermission('inventory', 'view') ||
+    hasPermission('stockIn', 'view') ||
+    hasPermission('stockOut', 'view') ||
+    hasPermission('requests', 'view') ||
+    hasPermission('suppliers', 'view') ||
+    hasPermission('stockCount', 'view') ||
+    hasPermission('reports', 'view') ||
+    hasPermission('dashboard', 'view');
+  const canReadMovements =
+    hasPermission('inventory', 'view') ||
+    hasPermission('stockIn', 'view') ||
+    hasPermission('stockOut', 'view') ||
+    hasPermission('stockCount', 'view') ||
+    hasPermission('reports', 'view') ||
+    hasPermission('dashboard', 'view');
+  const canReadSuppliers =
+    hasPermission('suppliers', 'view') ||
+    hasPermission('inventory', 'create') ||
+    hasPermission('stockIn', 'view') ||
+    hasPermission('reports', 'view');
+  const canReadPurchaseOrders =
+    hasPermission('suppliers', 'view') ||
+    hasPermission('stockIn', 'view') ||
+    hasPermission('reports', 'view') ||
+    hasPermission('dashboard', 'view');
+  const canReadStockCounts =
+    hasPermission('stockCount', 'view') ||
+    hasPermission('reports', 'view') ||
+    hasPermission('dashboard', 'view');
+  const canReadAuditLogs = hasPermission('administration', 'viewAuditLogs');
 
   const isRouteAllowed = useCallback(
     (route: AppRoute): boolean => {
@@ -162,7 +201,6 @@ function AuthenticatedWorkspace() {
     return 'help';
   }, [hasPermission]);
 
-  // Sync URL hash changes (supports manual URL typing & browser back/forward)
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHashRoute();
@@ -194,11 +232,10 @@ function AuthenticatedWorkspace() {
     }
   }, [userProfile, currentRoute, isRouteAllowed, getDefaultRoute, navigate]);
 
-  // Attach Firestore listeners only when user profile is loaded
+  // Permission-gated Firestore listeners
   useEffect(() => {
     if (!userProfile) return;
     setDataLoading(true);
-
     setWorkspaceError(null);
     const unsubs: (() => void)[] = [];
 
@@ -242,35 +279,63 @@ function AuthenticatedWorkspace() {
       )
     );
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'items'), where('orgId', '==', 'council')),
-        (snap) => {
-          setRawItems(snap.docs.map((d) => d.data() as InventoryItem));
-          setDataLoading(false);
-        },
-        (err) => reportListenerError('items', err)
-      )
-    );
+    if (canReadInventory) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'items'), where('orgId', '==', 'council')),
+          (snap) => {
+            setRawItems(snap.docs.map((d) => d.data() as InventoryItem));
+            setDataLoading(false);
+          },
+          (err) => reportListenerError('items', err)
+        )
+      );
+    } else {
+      setRawItems([]);
+      setDataLoading(false);
+    }
 
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'stockMovements'), where('orgId', '==', 'council')),
-        (snap) => {
-          const list = snap.docs.map((d) => d.data() as StockMovement);
-          list.sort((a, b) => {
-            const da = String(a.effectiveDate || '');
-            const dbDate = String(b.effectiveDate || '');
-            if (da !== dbDate) return dbDate.localeCompare(da);
-            const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
-            const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
-            return tb - ta;
-          });
-          setMovements(list);
-        },
-        (err) => reportListenerError('stockMovements', err)
-      )
-    );
+    if (canViewCosts) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'itemCosts'), where('orgId', '==', 'council')),
+          (snap) => {
+            const nextMap: Record<string, number> = {};
+            snap.docs.forEach((d) => {
+              const costDoc = d.data() as ItemCost;
+              nextMap[costDoc.itemId] = costDoc.unitCost;
+            });
+            setCostMap(nextMap);
+          },
+          (err) => reportListenerError('itemCosts', err)
+        )
+      );
+    } else {
+      setCostMap({});
+    }
+
+    if (canReadMovements) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'stockMovements'), where('orgId', '==', 'council')),
+          (snap) => {
+            const list = snap.docs.map((d) => d.data() as StockMovement);
+            list.sort((a, b) => {
+              const da = String(a.effectiveDate || '');
+              const dbDate = String(b.effectiveDate || '');
+              if (da !== dbDate) return dbDate.localeCompare(da);
+              const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+              const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+              return tb - ta;
+            });
+            setMovements(list);
+          },
+          (err) => reportListenerError('stockMovements', err)
+        )
+      );
+    } else {
+      setMovements([]);
+    }
 
     if (canSeeCouncilRequests) {
       unsubs.push(
@@ -282,7 +347,7 @@ function AuthenticatedWorkspace() {
           (err) => reportListenerError('stockRequests', err)
         )
       );
-    } else {
+    } else if (hasPermission('requests', 'view')) {
       let byRequester: StockRequest[] = [];
       let byCreator: StockRequest[] = [];
       const syncStaffRequests = () => {
@@ -311,6 +376,70 @@ function AuthenticatedWorkspace() {
           (err) => reportListenerError('stockRequests', err)
         )
       );
+    } else {
+      setRequests([]);
+    }
+
+    if (canReadSuppliers) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'suppliers'), where('orgId', '==', 'council')),
+          (snap) => {
+            setSuppliers(snap.docs.map((d) => d.data() as SupplierRecord));
+          },
+          (err) => reportListenerError('suppliers', err)
+        )
+      );
+    } else {
+      setSuppliers([]);
+    }
+
+    if (canReadPurchaseOrders) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'purchaseOrders'), where('orgId', '==', 'council')),
+          (snap) => {
+            setPurchaseOrders(snap.docs.map((d) => d.data() as PurchaseOrder));
+          },
+          (err) => reportListenerError('purchaseOrders', err)
+        )
+      );
+    } else {
+      setPurchaseOrders([]);
+    }
+
+    if (canReadStockCounts) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'stockCounts'), where('orgId', '==', 'council')),
+          (snap) => {
+            setStockCounts(snap.docs.map((d) => d.data() as StockCountRecord));
+          },
+          (err) => reportListenerError('stockCounts', err)
+        )
+      );
+    } else {
+      setStockCounts([]);
+    }
+
+    if (canReadAuditLogs) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'auditLogs'), where('orgId', '==', 'council')),
+          (snap) => {
+            const list = snap.docs.map((d) => d.data() as AuditLog);
+            list.sort((a, b) => {
+              const at = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+              const bt = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+              return bt - at;
+            });
+            setAuditLogs(list);
+          },
+          (err) => reportListenerError('auditLogs', err)
+        )
+      );
+    } else {
+      setAuditLogs([]);
     }
 
     unsubs.push(
@@ -329,7 +458,9 @@ function AuthenticatedWorkspace() {
       onSnapshot(
         query(collection(db, 'notifications'), where('orgId', '==', 'council')),
         (snap) => {
-          const list = snap.docs.map((d) => d.data() as AppNotification);
+          const list = snap.docs
+            .map((d) => d.data() as AppNotification)
+            .filter((n) => !n.recipientUid || n.recipientUid === userProfile.uid);
           list.sort((a, b) => {
             const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
             const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
@@ -344,41 +475,18 @@ function AuthenticatedWorkspace() {
     return () => {
       unsubs.forEach((fn) => fn());
     };
-  }, [userProfile, canSeeCouncilRequests]);
-
-  // Hydrate confidential unit costs per-item via single-document getDoc (guarded by allow get)
-  useEffect(() => {
-    if (!userProfile || !canViewCosts || rawItems.length === 0) {
-      setCostMap({});
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      const entries = await Promise.all(
-        rawItems.map(async (item) => {
-          try {
-            const snap = await getDoc(doc(db, 'itemCosts', item.id));
-            if (snap.exists()) {
-              const data = snap.data() as ItemCost;
-              return [item.id, data.unitCost] as const;
-            }
-          } catch {
-            // Skip items whose cost record is unavailable or restricted
-          }
-          return null;
-        })
-      );
-      if (cancelled) return;
-      const map: Record<string, number> = {};
-      entries.forEach((pair) => {
-        if (pair) map[pair[0]] = pair[1];
-      });
-      setCostMap(map);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userProfile, canViewCosts, rawItems]);
+  }, [
+    userProfile,
+    canSeeCouncilRequests,
+    canReadInventory,
+    canViewCosts,
+    canReadMovements,
+    canReadSuppliers,
+    canReadPurchaseOrders,
+    canReadStockCounts,
+    canReadAuditLogs,
+    hasPermission,
+  ]);
 
   const items: ItemWithCost[] = useMemo(
     () =>
@@ -400,7 +508,25 @@ function AuthenticatedWorkspace() {
 
   const pendingRequestsCount = useMemo(
     () =>
-      requests.filter((r) => r.status !== 'completed' && r.status !== 'rejected').length,
+      requests.filter(
+        (r) =>
+          r.status !== 'completed' &&
+          r.status !== 'rejected' &&
+          r.status !== 'cancelled' &&
+          r.status !== 'draft'
+      ).length,
+    [requests]
+  );
+
+  const approvedIssuableRequests = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          r.status === 'approved' ||
+          r.status === 'president_approved' ||
+          r.status === 'secretary_approved' ||
+          r.status === 'partially_issued'
+      ),
     [requests]
   );
 
@@ -478,6 +604,7 @@ function AuthenticatedWorkspace() {
             items={items}
             movements={movements}
             requests={requests}
+            purchaseOrders={purchaseOrders}
             loading={dataLoading}
             onNavigate={navigate}
             onOpenNewItem={() => {
@@ -534,6 +661,7 @@ function AuthenticatedWorkspace() {
           <StockInView
             items={items}
             movements={movements}
+            purchaseOrders={purchaseOrders}
             loading={dataLoading}
             onAddNewItem={() => {
               setEditingItem(null);
@@ -548,6 +676,8 @@ function AuthenticatedWorkspace() {
             items={items}
             departments={departments}
             movements={movements}
+            approvedRequests={approvedIssuableRequests}
+            notifications={notifications}
             loading={dataLoading}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
@@ -558,34 +688,30 @@ function AuthenticatedWorkspace() {
             items={items}
             requests={requests}
             registeredUsers={userDirectory}
+            notifications={notifications}
             loading={dataLoading}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
       case 'suppliers':
         return (
-          <ModuleRoadmapView
-            title="Purchase Orders & Suppliers"
-            description="Manage approved council vendors, issue purchase orders, and auto-suggest reorders for low-stock items."
-            plannedFeatures={[
-              'Supplier directory with contact records and order history',
-              'Purchase Order lifecycle (Draft, Approved, Ordered, Received)',
-              'Automatic reorder suggestions based on item reorder thresholds',
-            ]}
-            onNavigate={navigate}
+          <SuppliersAndPOView
+            items={items}
+            suppliers={suppliers}
+            purchaseOrders={purchaseOrders}
+            loading={dataLoading}
+            onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
       case 'stock-count':
         return (
-          <ModuleRoadmapView
-            title="Physical Stock Count & Adjustments"
-            description="Conduct scheduled storeroom stocktakes comparing expected vs counted quantities with audited variance approvals."
-            plannedFeatures={[
-              'Expected vs counted variance highlighting',
-              'Reason-coded adjustments for damage, loss, or expiry',
-              'Mandatory approval workflow and immutable movement entries',
-            ]}
-            onNavigate={navigate}
+          <StockCountAndTransferView
+            items={items}
+            locations={locations}
+            stockCounts={stockCounts}
+            movements={movements}
+            loading={dataLoading}
+            onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
       case 'reports':
@@ -596,6 +722,9 @@ function AuthenticatedWorkspace() {
             categories={categories}
             departments={departments}
             locations={locations}
+            purchaseOrders={purchaseOrders}
+            requests={requests}
+            auditLogs={auditLogs}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
