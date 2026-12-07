@@ -43,11 +43,17 @@ import {
 import { ConfirmDialog } from '@/src/components/common/ConfirmDialog';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import { StatusPill } from '@/src/components/common/StatusBadge';
-import type { ItemWithCost, PurchaseOrder, StockMovement } from '@/src/types/inventory';
+import type {
+  HistoryPaginationState,
+  ItemWithCost,
+  PurchaseOrder,
+  StockMovement,
+} from '@/src/types/inventory';
 
 function getMovementPoStatus(m: StockMovement): 'uploaded' | 'pending' {
   return m.poStatus === 'uploaded' || Boolean(m.poFileUrl) || Boolean(m.poFileDataUrl)
@@ -68,6 +74,7 @@ interface StockInViewProps {
   movements: StockMovement[];
   purchaseOrders?: PurchaseOrder[];
   loading: boolean;
+  movementsWindow?: HistoryPaginationState;
   onAddNewItem: () => void;
   onViewItem: (itemId: string) => void;
 }
@@ -77,6 +84,7 @@ export function StockInView({
   movements,
   purchaseOrders = [],
   loading,
+  movementsWindow,
   onAddNewItem,
   onViewItem,
 }: StockInViewProps) {
@@ -988,6 +996,7 @@ export function StockInView({
               {pendingPoCount > 0 ? ` ${pendingPoCount} entry(s) pending PO upload.` : ''}
             </p>
           </div>
+          <HistoryWindowControls windowState={movementsWindow} />
         </div>
 
         <DataTableToolbar

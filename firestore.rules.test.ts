@@ -18,6 +18,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -174,6 +176,42 @@ async function seedRolesAndActors() {
       orgId: 'council',
       createdAt: serverTimestamp(),
     });
+
+    await setDoc(doc(db, 'notifications', 'ntf_broadcast'), {
+      id: 'ntf_broadcast',
+      recipientUid: '',
+      title: 'Council Broadcast',
+      message: 'Council-wide alert',
+      type: 'info',
+      isRead: false,
+      isSample: false,
+      orgId: 'council',
+      createdAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'notifications', 'ntf_officer'), {
+      id: 'ntf_officer',
+      recipientUid: 'officer_1',
+      title: 'Officer Alert',
+      message: 'Addressed to officer_1',
+      type: 'info',
+      isRead: false,
+      isSample: false,
+      orgId: 'council',
+      createdAt: serverTimestamp(),
+    });
+
+    await setDoc(doc(db, 'notifications', 'ntf_exec'), {
+      id: 'ntf_exec',
+      recipientUid: 'exec_1',
+      title: 'Executive Alert',
+      message: 'Addressed to exec_1',
+      type: 'warning',
+      isRead: false,
+      isSample: false,
+      orgId: 'council',
+      createdAt: serverTimestamp(),
+    });
   });
 }
 
@@ -302,5 +340,50 @@ describe('Firestore Security Rules Enforcement', () => {
     await assertFails(deleteDoc(doc(adminDb, 'stockRequests', 'req_other')));
     await assertFails(deleteDoc(doc(adminDb, 'auditLogs', 'aud_1')));
     await assertFails(deleteDoc(doc(adminDb, 'users', 'officer_1')));
+  });
+
+  it('scopes notification list/get/update for non-admin users to own and broadcast only', async () => {
+    const officerDb = testEnv.authenticatedContext('officer_1').firestore();
+
+    // Non-admin can list their own notifications and broadcast notifications
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(officerDb, 'notifications'),
+          where('orgId', '==', 'council'),
+          where('recipientUid', '==', 'officer_1'),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        )
+      )
+    );
+    await assertSucceeds(
+      getDocs(
+        query(
+          collection(officerDb, 'notifications'),
+          where('orgId', '==', 'council'),
+          where('recipientUid', '==', ''),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        )
+      )
+    );
+    await assertSucceeds(updateDoc(doc(officerDb, 'notifications', 'ntf_officer'), { isRead: true }));
+
+    // Non-admin cannot list unfiltered notifications, query another user's notifications, or read/update them
+    await assertFails(
+      getDocs(query(collection(officerDb, 'notifications'), where('orgId', '==', 'council')))
+    );
+    await assertFails(
+      getDocs(
+        query(
+          collection(officerDb, 'notifications'),
+          where('orgId', '==', 'council'),
+          where('recipientUid', '==', 'exec_1')
+        )
+      )
+    );
+    await assertFails(getDoc(doc(officerDb, 'notifications', 'ntf_exec')));
+    await assertFails(updateDoc(doc(officerDb, 'notifications', 'ntf_exec'), { isRead: true }));
   });
 });

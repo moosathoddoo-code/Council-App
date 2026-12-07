@@ -1,12 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   collection,
   doc,
+  getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
+  startAfter,
+  Timestamp,
   updateDoc,
   where,
+  type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import {
@@ -17,7 +25,7 @@ import {
 } from '@/src/firebase/client';
 import { recordAuditLog } from '@/src/firebase/seedService';
 import { ThemeProvider } from '@/src/context/ThemeContext';
-import { LanguageProvider } from '@/src/context/LanguageContext';
+import { LanguageProvider, useLanguage } from '@/src/context/LanguageContext';
 import { ToastProvider, useToast } from '@/src/context/ToastContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { ErrorBoundary } from '@/src/components/common/ErrorBoundary';
@@ -43,10 +51,13 @@ import type {
   AppNotification,
   AppRoute,
   AuditLog,
+  HistoryPaginationState,
+  HistoryWindowRange,
   InventoryItem,
   ItemCost,
   ItemWithCost,
   MasterLookup,
+  OlderRecordsToggleState,
   PurchaseOrder,
   RoleDefinition,
   StockCountRecord,
@@ -55,6 +66,19 @@ import type {
   SupplierRecord,
   UserDirectoryEntry,
 } from '@/src/types/inventory';
+
+const HISTORY_PAGE_SIZE = 200;
+const NOTIFICATIONS_LIMIT = 50;
+
+function getHistoryCutoff(range: HistoryWindowRange): Timestamp | null {
+  if (range === 'all') return null;
+  const days = range === '90d' ? 90 : 365;
+  return Timestamp.fromDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+}
+
+function getTwelveMonthCutoff(): Timestamp {
+  return Timestamp.fromDate(new Date(Date.now() - 365 * 24 * 60 * 60 * 1000));
+}
 
 function parseHashRoute(): { route: AppRoute; itemId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '').trim();
@@ -86,6 +110,7 @@ function parseHashRoute(): { route: AppRoute; itemId: string | null } {
 
 function AuthenticatedWorkspace() {
   const { userProfile, hasPermission } = useAuth();
+  const { t } = useLanguage();
   const { showToast } = useToast();
 
   const initial = parseHashRoute();
@@ -101,16 +126,41 @@ function AuthenticatedWorkspace() {
   const [locations, setLocations] = useState<MasterLookup[]>([]);
   const [rawItems, setRawItems] = useState<InventoryItem[]>([]);
   const [costMap, setCostMap] = useState<Record<string, number>>({});
-  const [movements, setMovements] = useState<StockMovement[]>([]);
-  const [requests, setRequests] = useState<StockRequest[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierRecord[]>([]);
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [stockCounts, setStockCounts] = useState<StockCountRecord[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [userDirectory, setUserDirectory] = useState<UserDirectoryEntry[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+
+  // Bounded & paginated movements
+  const [movementsRange, setMovementsRange] = useState<HistoryWindowRange>('90d');
+  const [headMovements, setHeadMovements] = useState<StockMovement[]>([]);
+  const [pagedMovements, setPagedMovements] = useState<StockMovement[]>([]);
+  const [movementsCursor, setMovementsCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(
+    null
+  );
+  const [hasMoreMovements, setHasMoreMovements] = useState(false);
+  const [loadingMoreMovements, setLoadingMoreMovements] = useState(false);
+  const movementsPagedRef = useRef(false);
+
+  // Bounded & paginated audit logs
+  const [auditRange, setAuditRange] = useState<HistoryWindowRange>('90d');
+  const [headAuditLogs, setHeadAuditLogs] = useState<AuditLog[]>([]);
+  const [pagedAuditLogs, setPagedAuditLogs] = useState<AuditLog[]>([]);
+  const [auditCursor, setAuditCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreAuditLogs, setHasMoreAuditLogs] = useState(false);
+  const [loadingMoreAuditLogs, setLoadingMoreAuditLogs] = useState(false);
+  const [auditLoading, setAuditLoading] = useState(true);
+  const auditPagedRef = useRef(false);
+
+  // Bounded requests & purchase orders (default last 12 months)
+  const [showOlderRequests, setShowOlderRequests] = useState(false);
+  const [requests, setRequests] = useState<StockRequest[]>([]);
+  const [showOlderPOs, setShowOlderPOs] = useState(false);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+
   const [dataLoading, setDataLoading] = useState(true);
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] = useState<Partial<Record<string, string>>>({});
+  const [errorsDismissed, setErrorsDismissed] = useState(false);
 
   // Inventory modals
   const [itemModalOpen, setItemModalOpen] = useState(false);
@@ -119,12 +169,30 @@ function AuthenticatedWorkspace() {
   const [archiveTarget, setArchiveTarget] = useState<ItemWithCost | null>(null);
   const [archiving, setArchiving] = useState(false);
 
+  const reportSectionError = useCallback((section: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`Firestore listener error on ${section}:`, msg);
+    setDataLoading(false);
+    setErrorsDismissed(false);
+    setSectionErrors((prev) => ({ ...prev, [section]: msg }));
+  }, []);
+
+  const clearSectionError = useCallback((section: string) => {
+    setSectionErrors((prev) => {
+      if (!(section in prev)) return prev;
+      const next = { ...prev };
+      delete next[section];
+      return next;
+    });
+  }, []);
+
   const canViewCosts =
     hasPermission('inventory', 'viewCosts') || hasPermission('reports', 'viewFinancial');
   const canSeeCouncilRequests =
     userProfile?.role === 'administrator' ||
     hasPermission('requests', 'viewAll') ||
     hasPermission('requests', 'approve');
+  const canViewRequests = hasPermission('requests', 'view');
   const canReadInventory =
     hasPermission('inventory', 'view') ||
     hasPermission('stockIn', 'view') ||
@@ -239,19 +307,12 @@ function AuthenticatedWorkspace() {
     }
   }, [userProfile, currentRoute, isRouteAllowed, getDefaultRoute, navigate]);
 
-  // Permission-gated Firestore listeners
+  // Core master lookups, catalogue, costs, suppliers, counts, directory & split notifications
   useEffect(() => {
     if (!userProfile) return;
     setDataLoading(true);
-    setWorkspaceError(null);
+    setSectionErrors({});
     const unsubs: (() => void)[] = [];
-
-    const reportListenerError = (col: string, err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`Firestore listener error on ${col}:`, msg);
-      setDataLoading(false);
-      setWorkspaceError(`Unable to load ${col}: ${msg}`);
-    };
 
     const listenLookup = (
       col: string,
@@ -262,11 +323,12 @@ function AuthenticatedWorkspace() {
         onSnapshot(
           q,
           (snap) => {
+            clearSectionError(col);
             const list = snap.docs.map((d) => d.data() as MasterLookup);
             list.sort((a, b) => a.name.localeCompare(b.name));
             setter(list);
           },
-          (err) => reportListenerError(col, err)
+          (err) => reportSectionError(col, err)
         )
       );
     };
@@ -280,9 +342,10 @@ function AuthenticatedWorkspace() {
       onSnapshot(
         query(collection(db, 'roles'), where('orgId', '==', 'council')),
         (snap) => {
+          clearSectionError('roles');
           setRoles(snap.docs.map((d) => d.data() as RoleDefinition));
         },
-        (err) => reportListenerError('roles', err)
+        (err) => reportSectionError('roles', err)
       )
     );
 
@@ -291,10 +354,11 @@ function AuthenticatedWorkspace() {
         onSnapshot(
           query(collection(db, 'items'), where('orgId', '==', 'council')),
           (snap) => {
+            clearSectionError('items');
             setRawItems(snap.docs.map((d) => d.data() as InventoryItem));
             setDataLoading(false);
           },
-          (err) => reportListenerError('items', err)
+          (err) => reportSectionError('items', err)
         )
       );
     } else {
@@ -307,6 +371,7 @@ function AuthenticatedWorkspace() {
         onSnapshot(
           query(collection(db, 'itemCosts'), where('orgId', '==', 'council')),
           (snap) => {
+            clearSectionError('itemCosts');
             const nextMap: Record<string, number> = {};
             snap.docs.forEach((d) => {
               const costDoc = d.data() as ItemCost;
@@ -314,77 +379,11 @@ function AuthenticatedWorkspace() {
             });
             setCostMap(nextMap);
           },
-          (err) => reportListenerError('itemCosts', err)
+          (err) => reportSectionError('itemCosts', err)
         )
       );
     } else {
       setCostMap({});
-    }
-
-    if (canReadMovements) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'stockMovements'), where('orgId', '==', 'council')),
-          (snap) => {
-            const list = snap.docs.map((d) => d.data() as StockMovement);
-            list.sort((a, b) => {
-              const da = String(a.effectiveDate || '');
-              const dbDate = String(b.effectiveDate || '');
-              if (da !== dbDate) return dbDate.localeCompare(da);
-              const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
-              const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
-              return tb - ta;
-            });
-            setMovements(list);
-          },
-          (err) => reportListenerError('stockMovements', err)
-        )
-      );
-    } else {
-      setMovements([]);
-    }
-
-    if (canSeeCouncilRequests) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'stockRequests'), where('orgId', '==', 'council')),
-          (snap) => {
-            setRequests(snap.docs.map((d) => d.data() as StockRequest));
-          },
-          (err) => reportListenerError('stockRequests', err)
-        )
-      );
-    } else if (hasPermission('requests', 'view')) {
-      let byRequester: StockRequest[] = [];
-      let byCreator: StockRequest[] = [];
-      const syncStaffRequests = () => {
-        const merged = new Map<string, StockRequest>();
-        byRequester.forEach((r) => merged.set(r.id, r));
-        byCreator.forEach((r) => merged.set(r.id, r));
-        setRequests(Array.from(merged.values()));
-      };
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'stockRequests'), where('requestedByUid', '==', userProfile.uid)),
-          (snap) => {
-            byRequester = snap.docs.map((d) => d.data() as StockRequest);
-            syncStaffRequests();
-          },
-          (err) => reportListenerError('stockRequests', err)
-        )
-      );
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'stockRequests'), where('createdByUid', '==', userProfile.uid)),
-          (snap) => {
-            byCreator = snap.docs.map((d) => d.data() as StockRequest);
-            syncStaffRequests();
-          },
-          (err) => reportListenerError('stockRequests', err)
-        )
-      );
-    } else {
-      setRequests([]);
     }
 
     if (canReadSuppliers) {
@@ -392,27 +391,14 @@ function AuthenticatedWorkspace() {
         onSnapshot(
           query(collection(db, 'suppliers'), where('orgId', '==', 'council')),
           (snap) => {
+            clearSectionError('suppliers');
             setSuppliers(snap.docs.map((d) => d.data() as SupplierRecord));
           },
-          (err) => reportListenerError('suppliers', err)
+          (err) => reportSectionError('suppliers', err)
         )
       );
     } else {
       setSuppliers([]);
-    }
-
-    if (canReadPurchaseOrders) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'purchaseOrders'), where('orgId', '==', 'council')),
-          (snap) => {
-            setPurchaseOrders(snap.docs.map((d) => d.data() as PurchaseOrder));
-          },
-          (err) => reportListenerError('purchaseOrders', err)
-        )
-      );
-    } else {
-      setPurchaseOrders([]);
     }
 
     if (canReadStockCounts) {
@@ -420,62 +406,78 @@ function AuthenticatedWorkspace() {
         onSnapshot(
           query(collection(db, 'stockCounts'), where('orgId', '==', 'council')),
           (snap) => {
+            clearSectionError('stockCounts');
             setStockCounts(snap.docs.map((d) => d.data() as StockCountRecord));
           },
-          (err) => reportListenerError('stockCounts', err)
+          (err) => reportSectionError('stockCounts', err)
         )
       );
     } else {
       setStockCounts([]);
     }
 
-    if (canReadAuditLogs) {
-      unsubs.push(
-        onSnapshot(
-          query(collection(db, 'auditLogs'), where('orgId', '==', 'council')),
-          (snap) => {
-            const list = snap.docs.map((d) => d.data() as AuditLog);
-            list.sort((a, b) => {
-              const at = (a.createdAt as { seconds?: number })?.seconds ?? 0;
-              const bt = (b.createdAt as { seconds?: number })?.seconds ?? 0;
-              return bt - at;
-            });
-            setAuditLogs(list);
-          },
-          (err) => reportListenerError('auditLogs', err)
-        )
-      );
-    } else {
-      setAuditLogs([]);
-    }
-
     unsubs.push(
       onSnapshot(
         query(collection(db, 'userDirectory'), where('orgId', '==', 'council')),
         (snap) => {
+          clearSectionError('userDirectory');
           const list = snap.docs.map((d) => d.data() as UserDirectoryEntry);
           list.sort((a, b) => a.fullName.localeCompare(b.fullName));
           setUserDirectory(list);
         },
-        (err) => reportListenerError('userDirectory', err)
+        (err) => reportSectionError('userDirectory', err)
+      )
+    );
+
+    // Split notifications listener: personal notifications + council-wide broadcast ('')
+    let personalNotifs: AppNotification[] = [];
+    let broadcastNotifs: AppNotification[] = [];
+    const syncNotifications = () => {
+      const merged = new Map<string, AppNotification>();
+      personalNotifs.forEach((n) => merged.set(n.id, n));
+      broadcastNotifs.forEach((n) => merged.set(n.id, n));
+      const list = Array.from(merged.values());
+      list.sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+        return tb - ta;
+      });
+      setNotifications(list.slice(0, NOTIFICATIONS_LIMIT));
+    };
+
+    unsubs.push(
+      onSnapshot(
+        query(
+          collection(db, 'notifications'),
+          where('orgId', '==', 'council'),
+          where('recipientUid', '==', userProfile.uid),
+          orderBy('createdAt', 'desc'),
+          limit(NOTIFICATIONS_LIMIT)
+        ),
+        (snap) => {
+          clearSectionError('notifications');
+          personalNotifs = snap.docs.map((d) => d.data() as AppNotification);
+          syncNotifications();
+        },
+        (err) => reportSectionError('notifications', err)
       )
     );
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'notifications'), where('orgId', '==', 'council')),
+        query(
+          collection(db, 'notifications'),
+          where('orgId', '==', 'council'),
+          where('recipientUid', '==', ''),
+          orderBy('createdAt', 'desc'),
+          limit(NOTIFICATIONS_LIMIT)
+        ),
         (snap) => {
-          const list = snap.docs
-            .map((d) => d.data() as AppNotification)
-            .filter((n) => !n.recipientUid || n.recipientUid === userProfile.uid);
-          list.sort((a, b) => {
-            const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
-            const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
-            return tb - ta;
-          });
-          setNotifications(list);
+          clearSectionError('notifications');
+          broadcastNotifs = snap.docs.map((d) => d.data() as AppNotification);
+          syncNotifications();
         },
-        (err) => reportListenerError('notifications', err)
+        (err) => reportSectionError('notifications', err)
       )
     );
 
@@ -484,16 +486,337 @@ function AuthenticatedWorkspace() {
     };
   }, [
     userProfile,
-    canSeeCouncilRequests,
     canReadInventory,
     canViewCosts,
-    canReadMovements,
     canReadSuppliers,
-    canReadPurchaseOrders,
     canReadStockCounts,
-    canReadAuditLogs,
-    hasPermission,
+    clearSectionError,
+    reportSectionError,
   ]);
+
+  // Bounded stockMovements listener (default last 90 days, limit 200)
+  useEffect(() => {
+    movementsPagedRef.current = false;
+    setPagedMovements([]);
+    setMovementsCursor(null);
+    setHasMoreMovements(false);
+
+    if (!userProfile || !canReadMovements) {
+      setHeadMovements([]);
+      return;
+    }
+
+    const cutoff = getHistoryCutoff(movementsRange);
+    const constraints: QueryConstraint[] = [
+      where('orgId', '==', 'council'),
+      ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+      orderBy('createdAt', 'desc'),
+      limit(HISTORY_PAGE_SIZE),
+    ];
+
+    const unsub = onSnapshot(
+      query(collection(db, 'stockMovements'), ...constraints),
+      (snap) => {
+        clearSectionError('stockMovements');
+        setHeadMovements(snap.docs.map((d) => d.data() as StockMovement));
+        if (!movementsPagedRef.current) {
+          setMovementsCursor(snap.docs[snap.docs.length - 1] ?? null);
+          setHasMoreMovements(snap.docs.length === HISTORY_PAGE_SIZE);
+        }
+      },
+      (err) => reportSectionError('stockMovements', err)
+    );
+
+    return () => unsub();
+  }, [userProfile, canReadMovements, movementsRange, clearSectionError, reportSectionError]);
+
+  const handleLoadMoreMovements = useCallback(async () => {
+    if (!movementsCursor || loadingMoreMovements) return;
+    setLoadingMoreMovements(true);
+    movementsPagedRef.current = true;
+    try {
+      const cutoff = getHistoryCutoff(movementsRange);
+      const constraints: QueryConstraint[] = [
+        where('orgId', '==', 'council'),
+        ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+        orderBy('createdAt', 'desc'),
+        startAfter(movementsCursor),
+        limit(HISTORY_PAGE_SIZE),
+      ];
+      const snap = await getDocs(query(collection(db, 'stockMovements'), ...constraints));
+      const extra = snap.docs.map((d) => d.data() as StockMovement);
+      setPagedMovements((prev) => {
+        const map = new Map(prev.map((m) => [m.id, m]));
+        extra.forEach((m) => map.set(m.id, m));
+        return Array.from(map.values());
+      });
+      setMovementsCursor(snap.docs[snap.docs.length - 1] ?? null);
+      setHasMoreMovements(snap.docs.length === HISTORY_PAGE_SIZE);
+      clearSectionError('stockMovements');
+    } catch (err) {
+      reportSectionError('stockMovements', err);
+    } finally {
+      setLoadingMoreMovements(false);
+    }
+  }, [movementsCursor, loadingMoreMovements, movementsRange, clearSectionError, reportSectionError]);
+
+  // Bounded auditLogs listener (single shared subscription, default last 90 days, limit 200)
+  useEffect(() => {
+    auditPagedRef.current = false;
+    setPagedAuditLogs([]);
+    setAuditCursor(null);
+    setHasMoreAuditLogs(false);
+
+    if (!userProfile || !canReadAuditLogs) {
+      setHeadAuditLogs([]);
+      setAuditLoading(false);
+      return;
+    }
+
+    setAuditLoading(true);
+    const cutoff = getHistoryCutoff(auditRange);
+    const constraints: QueryConstraint[] = [
+      where('orgId', '==', 'council'),
+      ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+      orderBy('createdAt', 'desc'),
+      limit(HISTORY_PAGE_SIZE),
+    ];
+
+    const unsub = onSnapshot(
+      query(collection(db, 'auditLogs'), ...constraints),
+      (snap) => {
+        clearSectionError('auditLogs');
+        setHeadAuditLogs(snap.docs.map((d) => d.data() as AuditLog));
+        setAuditLoading(false);
+        if (!auditPagedRef.current) {
+          setAuditCursor(snap.docs[snap.docs.length - 1] ?? null);
+          setHasMoreAuditLogs(snap.docs.length === HISTORY_PAGE_SIZE);
+        }
+      },
+      (err) => {
+        setAuditLoading(false);
+        reportSectionError('auditLogs', err);
+      }
+    );
+
+    return () => unsub();
+  }, [userProfile, canReadAuditLogs, auditRange, clearSectionError, reportSectionError]);
+
+  const handleLoadMoreAuditLogs = useCallback(async () => {
+    if (!auditCursor || loadingMoreAuditLogs) return;
+    setLoadingMoreAuditLogs(true);
+    auditPagedRef.current = true;
+    try {
+      const cutoff = getHistoryCutoff(auditRange);
+      const constraints: QueryConstraint[] = [
+        where('orgId', '==', 'council'),
+        ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+        orderBy('createdAt', 'desc'),
+        startAfter(auditCursor),
+        limit(HISTORY_PAGE_SIZE),
+      ];
+      const snap = await getDocs(query(collection(db, 'auditLogs'), ...constraints));
+      const extra = snap.docs.map((d) => d.data() as AuditLog);
+      setPagedAuditLogs((prev) => {
+        const map = new Map(prev.map((a) => [a.id, a]));
+        extra.forEach((a) => map.set(a.id, a));
+        return Array.from(map.values());
+      });
+      setAuditCursor(snap.docs[snap.docs.length - 1] ?? null);
+      setHasMoreAuditLogs(snap.docs.length === HISTORY_PAGE_SIZE);
+      clearSectionError('auditLogs');
+    } catch (err) {
+      reportSectionError('auditLogs', err);
+    } finally {
+      setLoadingMoreAuditLogs(false);
+    }
+  }, [auditCursor, loadingMoreAuditLogs, auditRange, clearSectionError, reportSectionError]);
+
+  // Bounded stockRequests listener (default last 12 months, toggleable to all)
+  useEffect(() => {
+    if (!userProfile) return;
+    const unsubs: (() => void)[] = [];
+    const cutoff = showOlderRequests ? null : getTwelveMonthCutoff();
+
+    if (canSeeCouncilRequests) {
+      const constraints: QueryConstraint[] = [
+        where('orgId', '==', 'council'),
+        ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+        orderBy('createdAt', 'desc'),
+      ];
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'stockRequests'), ...constraints),
+          (snap) => {
+            clearSectionError('stockRequests');
+            setRequests(snap.docs.map((d) => d.data() as StockRequest));
+          },
+          (err) => reportSectionError('stockRequests', err)
+        )
+      );
+    } else if (canViewRequests) {
+      let byRequester: StockRequest[] = [];
+      let byCreator: StockRequest[] = [];
+      const syncStaffRequests = () => {
+        const merged = new Map<string, StockRequest>();
+        byRequester.forEach((r) => merged.set(r.id, r));
+        byCreator.forEach((r) => merged.set(r.id, r));
+        const list = Array.from(merged.values());
+        list.sort((a, b) => {
+          const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+          const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+          return tb - ta;
+        });
+        setRequests(list);
+      };
+      unsubs.push(
+        onSnapshot(
+          query(
+            collection(db, 'stockRequests'),
+            where('requestedByUid', '==', userProfile.uid),
+            ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+            orderBy('createdAt', 'desc')
+          ),
+          (snap) => {
+            clearSectionError('stockRequests');
+            byRequester = snap.docs.map((d) => d.data() as StockRequest);
+            syncStaffRequests();
+          },
+          (err) => reportSectionError('stockRequests', err)
+        )
+      );
+      unsubs.push(
+        onSnapshot(
+          query(
+            collection(db, 'stockRequests'),
+            where('createdByUid', '==', userProfile.uid),
+            ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+            orderBy('createdAt', 'desc')
+          ),
+          (snap) => {
+            clearSectionError('stockRequests');
+            byCreator = snap.docs.map((d) => d.data() as StockRequest);
+            syncStaffRequests();
+          },
+          (err) => reportSectionError('stockRequests', err)
+        )
+      );
+    } else {
+      setRequests([]);
+    }
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [
+    userProfile,
+    canSeeCouncilRequests,
+    canViewRequests,
+    showOlderRequests,
+    clearSectionError,
+    reportSectionError,
+  ]);
+
+  // Bounded purchaseOrders listener (default last 12 months, toggleable to all)
+  useEffect(() => {
+    if (!userProfile || !canReadPurchaseOrders) {
+      setPurchaseOrders([]);
+      return;
+    }
+
+    const cutoff = showOlderPOs ? null : getTwelveMonthCutoff();
+    const constraints: QueryConstraint[] = [
+      where('orgId', '==', 'council'),
+      ...(cutoff ? [where('createdAt', '>=', cutoff)] : []),
+      orderBy('createdAt', 'desc'),
+    ];
+
+    const unsub = onSnapshot(
+      query(collection(db, 'purchaseOrders'), ...constraints),
+      (snap) => {
+        clearSectionError('purchaseOrders');
+        setPurchaseOrders(snap.docs.map((d) => d.data() as PurchaseOrder));
+      },
+      (err) => reportSectionError('purchaseOrders', err)
+    );
+
+    return () => unsub();
+  }, [userProfile, canReadPurchaseOrders, showOlderPOs, clearSectionError, reportSectionError]);
+
+  const movements: StockMovement[] = useMemo(() => {
+    const merged = new Map<string, StockMovement>();
+    headMovements.forEach((m) => merged.set(m.id, m));
+    pagedMovements.forEach((m) => {
+      if (!merged.has(m.id)) merged.set(m.id, m);
+    });
+    const list = Array.from(merged.values());
+    list.sort((a, b) => {
+      const da = String(a.effectiveDate || '');
+      const dbDate = String(b.effectiveDate || '');
+      if (da !== dbDate) return dbDate.localeCompare(da);
+      const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+    return list;
+  }, [headMovements, pagedMovements]);
+
+  const auditLogs: AuditLog[] = useMemo(() => {
+    const merged = new Map<string, AuditLog>();
+    headAuditLogs.forEach((a) => merged.set(a.id, a));
+    pagedAuditLogs.forEach((a) => {
+      if (!merged.has(a.id)) merged.set(a.id, a);
+    });
+    const list = Array.from(merged.values());
+    list.sort((a, b) => {
+      const ta = (a.createdAt as { seconds?: number })?.seconds ?? 0;
+      const tb = (b.createdAt as { seconds?: number })?.seconds ?? 0;
+      return tb - ta;
+    });
+    return list;
+  }, [headAuditLogs, pagedAuditLogs]);
+
+  const movementsWindow: HistoryPaginationState = useMemo(
+    () => ({
+      range: movementsRange,
+      onRangeChange: setMovementsRange,
+      hasMore: hasMoreMovements,
+      loadingMore: loadingMoreMovements,
+      onLoadMore: () => {
+        void handleLoadMoreMovements();
+      },
+    }),
+    [movementsRange, hasMoreMovements, loadingMoreMovements, handleLoadMoreMovements]
+  );
+
+  const auditWindow: HistoryPaginationState = useMemo(
+    () => ({
+      range: auditRange,
+      onRangeChange: setAuditRange,
+      hasMore: hasMoreAuditLogs,
+      loadingMore: loadingMoreAuditLogs,
+      onLoadMore: () => {
+        void handleLoadMoreAuditLogs();
+      },
+    }),
+    [auditRange, hasMoreAuditLogs, loadingMoreAuditLogs, handleLoadMoreAuditLogs]
+  );
+
+  const requestsWindow: OlderRecordsToggleState = useMemo(
+    () => ({
+      showOlder: showOlderRequests,
+      onToggleShowOlder: () => setShowOlderRequests((v) => !v),
+    }),
+    [showOlderRequests]
+  );
+
+  const poWindow: OlderRecordsToggleState = useMemo(
+    () => ({
+      showOlder: showOlderPOs,
+      onToggleShowOlder: () => setShowOlderPOs((v) => !v),
+    }),
+    [showOlderPOs]
+  );
 
   const items: ItemWithCost[] = useMemo(
     () =>
@@ -536,6 +859,8 @@ function AuthenticatedWorkspace() {
       ),
     [requests]
   );
+
+  const activeSectionErrors = useMemo(() => Object.entries(sectionErrors), [sectionErrors]);
 
   const handleMarkNotificationRead = async (notifId: string) => {
     try {
@@ -662,7 +987,15 @@ function AuthenticatedWorkspace() {
       case 'admin-settings':
         return <SettingsAndAuditView mode="settings" samplePresent={samplePresent} />;
       case 'admin-audit':
-        return <SettingsAndAuditView mode="audit" samplePresent={samplePresent} />;
+        return (
+          <SettingsAndAuditView
+            mode="audit"
+            samplePresent={samplePresent}
+            auditLogs={auditLogs}
+            loadingLogs={auditLoading}
+            auditWindow={auditWindow}
+          />
+        );
       case 'help':
         return <HelpGuideView />;
       case 'stock-in':
@@ -672,6 +1005,7 @@ function AuthenticatedWorkspace() {
             movements={movements}
             purchaseOrders={purchaseOrders}
             loading={dataLoading}
+            movementsWindow={movementsWindow}
             onAddNewItem={() => {
               setEditingItem(null);
               setItemModalOpen(true);
@@ -688,6 +1022,7 @@ function AuthenticatedWorkspace() {
             approvedRequests={approvedIssuableRequests}
             notifications={notifications}
             loading={dataLoading}
+            movementsWindow={movementsWindow}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
@@ -699,6 +1034,7 @@ function AuthenticatedWorkspace() {
             registeredUsers={userDirectory}
             notifications={notifications}
             loading={dataLoading}
+            requestsWindow={requestsWindow}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
@@ -709,6 +1045,7 @@ function AuthenticatedWorkspace() {
             suppliers={suppliers}
             purchaseOrders={purchaseOrders}
             loading={dataLoading}
+            poWindow={poWindow}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
@@ -720,6 +1057,7 @@ function AuthenticatedWorkspace() {
             stockCounts={stockCounts}
             movements={movements}
             loading={dataLoading}
+            movementsWindow={movementsWindow}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
@@ -734,6 +1072,10 @@ function AuthenticatedWorkspace() {
             purchaseOrders={purchaseOrders}
             requests={requests}
             auditLogs={auditLogs}
+            movementsWindow={movementsWindow}
+            auditWindow={auditWindow}
+            requestsWindow={requestsWindow}
+            poWindow={poWindow}
             onViewItem={(id) => navigate('inventory-detail', id)}
           />
         );
@@ -750,18 +1092,27 @@ function AuthenticatedWorkspace() {
       notifications={notifications}
       onMarkNotificationRead={handleMarkNotificationRead}
     >
-      {workspaceError && (
+      {activeSectionErrors.length > 0 && !errorsDismissed && (
         <div
           role="alert"
-          className="no-print mb-5 flex items-center justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
+          className="no-print mb-5 flex items-start justify-between gap-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200"
         >
-          <span>{workspaceError}</span>
+          <div className="space-y-1">
+            <p className="font-semibold">{t('window.partialSyncError')}</p>
+            <ul className="list-disc space-y-0.5 ps-4">
+              {activeSectionErrors.map(([section, msg]) => (
+                <li key={section}>
+                  <span className="font-mono font-semibold">{section}</span>: {msg}
+                </li>
+              ))}
+            </ul>
+          </div>
           <button
             type="button"
-            onClick={() => setWorkspaceError(null)}
+            onClick={() => setErrorsDismissed(true)}
             className="shrink-0 font-semibold underline"
           >
-            Dismiss
+            {t('common.dismiss')}
           </button>
         </div>
       )}

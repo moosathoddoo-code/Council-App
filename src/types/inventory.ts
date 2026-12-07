@@ -472,3 +472,30 @@ export type AppRoute =
   | 'admin-settings'
   | 'admin-audit'
   | 'help';
+
+export type HistoryWindowRange = '90d' | '1y' | 'all';
+
+export interface HistoryPaginationState {
+  range: HistoryWindowRange;
+  onRangeChange: (range: HistoryWindowRange) => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
+}
+
+export interface OlderRecordsToggleState {
+  showOlder: boolean;
+  onToggleShowOlder: () => void;
+}
+
+export type SequentialCounterPrefix = 'GRN' | 'ISS' | 'ADJ' | 'TRF' | 'CNT' | 'REQ' | 'PO';
+
+export interface CounterRecord {
+  id: string;
+  prefix: SequentialCounterPrefix;
+  year: number;
+  lastNumber: number;
+  orgId: string;
+  updatedAt?: unknown;
+}
+

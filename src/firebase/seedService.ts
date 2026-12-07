@@ -421,6 +421,7 @@ export async function seedSampleDataset(params: {
     ops.push((batch) => {
       batch.set(doc(db, 'notifications', n.id), {
         ...n,
+        recipientUid: '',
         isRead: false,
         isSample: true,
         orgId: 'council',

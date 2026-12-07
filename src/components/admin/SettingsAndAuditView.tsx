@@ -7,13 +7,9 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
-  collection,
   doc,
-  onSnapshot,
-  query,
   serverTimestamp,
   updateDoc,
-  where,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/firebase/client';
 import {
@@ -38,13 +34,21 @@ import {
   isDateWithinRange,
 } from '@/src/utils/dateFormat';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { StatusPill } from '@/src/components/common/StatusBadge';
-import type { AuditLog, DateFormatOption } from '@/src/types/inventory';
+import type {
+  AuditLog,
+  DateFormatOption,
+  HistoryPaginationState,
+} from '@/src/types/inventory';
 
 interface SettingsAndAuditViewProps {
   mode?: 'settings' | 'audit';
   samplePresent?: boolean;
+  auditLogs?: AuditLog[];
+  loadingLogs?: boolean;
+  auditWindow?: HistoryPaginationState;
 }
 
 const TIMEZONE_OPTIONS = [
@@ -58,6 +62,9 @@ const TIMEZONE_OPTIONS = [
 export function SettingsAndAuditView({
   mode = 'settings',
   samplePresent = false,
+  auditLogs = [],
+  loadingLogs = false,
+  auditWindow,
 }: SettingsAndAuditViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
   const { showToast } = useToast();
@@ -102,8 +109,7 @@ export function SettingsAndAuditView({
   const [seedSummary, setSeedSummary] = useState<SampleSeedResult | null>(null);
 
   // Audit logs state
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loadingLogs, setLoadingLogs] = useState(true);
+  const logs = auditLogs;
   const [logSearch, setLogSearch] = useState('');
   const [moduleFilter, setModuleFilter] = useState('all');
   const [actorFilter, setActorFilter] = useState('all');
@@ -136,32 +142,6 @@ export function SettingsAndAuditView({
     setRequireDeptApproval(appConfig.approvalWorkflow?.requireDepartmentApproval ?? true);
     setRequireExecHighValue(appConfig.approvalWorkflow?.requireExecutiveForHighValue ?? true);
   }, [appConfig]);
-
-  useEffect(() => {
-    if (!canViewAudit || !userProfile) {
-      setLoadingLogs(false);
-      return;
-    }
-    const q = query(collection(db, 'auditLogs'), where('orgId', '==', 'council'));
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const list = snap.docs.map((d) => d.data() as AuditLog);
-        list.sort((a, b) => {
-          const at = (a.createdAt as { seconds?: number })?.seconds ?? 0;
-          const bt = (b.createdAt as { seconds?: number })?.seconds ?? 0;
-          return bt - at;
-        });
-        setLogs(list);
-        setLoadingLogs(false);
-      },
-      (err) => {
-        console.error('Error loading audit logs:', err);
-        setLoadingLogs(false);
-      }
-    );
-    return () => unsub();
-  }, [canViewAudit, userProfile]);
 
   const uniqueActors = useMemo(() => {
     const names = new Set<string>();
@@ -744,6 +724,7 @@ export function SettingsAndAuditView({
                 Append-only record of logins, stock transactions, procurement, stock counts, role updates, and settings changes.
               </p>
             </div>
+            <HistoryWindowControls windowState={auditWindow} />
           </div>
 
           <DataTableToolbar

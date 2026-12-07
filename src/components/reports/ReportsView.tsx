@@ -30,12 +30,15 @@ import {
 } from '@/src/utils/dateFormat';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { StatusBadge, StatusPill } from '@/src/components/common/StatusBadge';
 import type {
   AuditLog,
+  HistoryPaginationState,
   ItemWithCost,
   MasterLookup,
+  OlderRecordsToggleState,
   PurchaseOrder,
   StockMovement,
   StockMovementType,
@@ -60,6 +63,10 @@ interface ReportsViewProps {
   purchaseOrders?: PurchaseOrder[];
   requests?: StockRequest[];
   auditLogs?: AuditLog[];
+  movementsWindow?: HistoryPaginationState;
+  auditWindow?: HistoryPaginationState;
+  requestsWindow?: OlderRecordsToggleState;
+  poWindow?: OlderRecordsToggleState;
   onViewItem: (itemId: string) => void;
 }
 
@@ -72,6 +79,10 @@ export function ReportsView({
   purchaseOrders = [],
   requests = [],
   auditLogs = [],
+  movementsWindow,
+  auditWindow,
+  requestsWindow,
+  poWindow,
   onViewItem,
 }: ReportsViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
@@ -887,39 +898,50 @@ export function ReportsView({
 
       {/* Report Tabs & Table */}
       <section className="erp-card overflow-hidden">
-        <div className="no-print flex flex-wrap gap-1.5 border-b border-slate-200 px-6 py-3 dark:border-slate-800">
-          {[
-            { id: 'movements', label: 'Movements Ledger', icon: BarChart3 },
-            { id: 'item_summary', label: 'Item In / Out Summary', icon: Layers },
-            { id: 'department_usage', label: 'Department Usage', icon: Building2 },
-            { id: 'stock_status', label: 'Valuation & Low Stock', icon: BarChart3 },
-            ...(canViewProcurement
-              ? [{ id: 'procurement', label: 'Procurement / POs', icon: FileSpreadsheet }]
-              : []),
-            { id: 'requests', label: 'Stock Requests', icon: ClipboardList },
-            ...(canViewAudit ? [{ id: 'audit', label: 'Audit Report', icon: ShieldCheck }] : []),
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(tab.id as ReportTab);
-                  setPage(1);
-                }}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold ${
-                  active
-                    ? 'bg-[#17294B] text-white'
-                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-3 dark:border-slate-800">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'movements', label: 'Movements Ledger', icon: BarChart3 },
+              { id: 'item_summary', label: 'Item In / Out Summary', icon: Layers },
+              { id: 'department_usage', label: 'Department Usage', icon: Building2 },
+              { id: 'stock_status', label: 'Valuation & Low Stock', icon: BarChart3 },
+              ...(canViewProcurement
+                ? [{ id: 'procurement', label: 'Procurement / POs', icon: FileSpreadsheet }]
+                : []),
+              { id: 'requests', label: 'Stock Requests', icon: ClipboardList },
+              ...(canViewAudit ? [{ id: 'audit', label: 'Audit Report', icon: ShieldCheck }] : []),
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab.id as ReportTab);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+                    active
+                      ? 'bg-[#17294B] text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          {activeTab === 'audit' ? (
+            <HistoryWindowControls windowState={auditWindow} />
+          ) : activeTab === 'procurement' ? (
+            <HistoryWindowControls olderState={poWindow} />
+          ) : activeTab === 'requests' ? (
+            <HistoryWindowControls olderState={requestsWindow} />
+          ) : activeTab !== 'stock_status' ? (
+            <HistoryWindowControls windowState={movementsWindow} />
+          ) : null}
         </div>
 
         <DataTableToolbar

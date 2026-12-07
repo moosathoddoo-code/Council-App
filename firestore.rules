@@ -1066,13 +1066,14 @@ service cloud.firestore {
     // In-App Notifications
     match /notifications/{notifId} {
       allow get: if isValidId(notifId) && isActiveUser()
-        && (!('recipientUid' in existing()) || existing().recipientUid == '' || existing().recipientUid == request.auth.uid || isAdmin());
+        && (isAdmin() || !('recipientUid' in existing()) || existing().recipientUid == '' || existing().recipientUid == request.auth.uid);
       allow list: if isActiveUser()
         && resource.data.orgId == 'council'
-        && (isAdmin() || !('recipientUid' in resource.data) || resource.data.recipientUid == '' || resource.data.recipientUid == request.auth.uid);
+        && (isAdmin() || resource.data.recipientUid == '' || resource.data.recipientUid == request.auth.uid);
       allow create: if isValidId(notifId)
         && isActiveUser()
         && isValidNotification(incoming())
+        && ('recipientUid' in incoming())
         && incoming().id == notifId
         && incoming().createdAt == request.time;
       allow update: if isValidId(notifId)
@@ -1080,7 +1081,8 @@ service cloud.firestore {
         && isValidNotification(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        && (isAdmin() || !('recipientUid' in existing()) || existing().recipientUid == '' || existing().recipientUid == request.auth.uid);
       allow delete: if false;
     }
 

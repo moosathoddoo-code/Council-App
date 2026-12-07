@@ -369,7 +369,7 @@
         "orgId": { "type": "string", "minLength": 1, "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "title", "message", "type", "isRead", "isSample", "orgId", "createdAt"]
+      "required": ["id", "recipientUid", "title", "message", "type", "isRead", "isSample", "orgId", "createdAt"]
     }
   },
   "firestore": {

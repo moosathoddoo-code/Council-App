@@ -45,12 +45,14 @@ import {
   toIsoDateLocal,
 } from '@/src/utils/dateFormat';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import { StatusPill, type StatusPillTone } from '@/src/components/common/StatusBadge';
 import type {
   ItemWithCost,
+  OlderRecordsToggleState,
   PurchaseOrder,
   PurchaseOrderLine,
   PurchaseOrderStatus,
@@ -62,6 +64,7 @@ interface SuppliersAndPOViewProps {
   suppliers: SupplierRecord[];
   purchaseOrders: PurchaseOrder[];
   loading: boolean;
+  poWindow?: OlderRecordsToggleState;
   onViewItem: (itemId: string) => void;
 }
 
@@ -96,6 +99,7 @@ export function SuppliersAndPOView({
   suppliers,
   purchaseOrders,
   loading,
+  poWindow,
   onViewItem,
 }: SuppliersAndPOViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
@@ -867,24 +871,27 @@ export function SuppliersAndPOView({
           onExport={canExport ? handleExport : undefined}
           extraControls={
             activeTab === 'pos' ? (
-              <select
-                value={poStatusFilter}
-                onChange={(e) => {
-                  setPoStatusFilter(e.target.value as 'all' | PurchaseOrderStatus);
-                  setPage(1);
-                }}
-                aria-label="Filter POs by status"
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <option value="all">All PO Statuses</option>
-                <option value="draft">Draft</option>
-                <option value="pending_approval">Pending Approval</option>
-                <option value="approved">Approved</option>
-                <option value="ordered">Ordered</option>
-                <option value="partially_received">Partially Received</option>
-                <option value="received">Received</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <HistoryWindowControls olderState={poWindow} />
+                <select
+                  value={poStatusFilter}
+                  onChange={(e) => {
+                    setPoStatusFilter(e.target.value as 'all' | PurchaseOrderStatus);
+                    setPage(1);
+                  }}
+                  aria-label="Filter POs by status"
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#009C91] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <option value="all">All PO Statuses</option>
+                  <option value="draft">Draft</option>
+                  <option value="pending_approval">Pending Approval</option>
+                  <option value="approved">Approved</option>
+                  <option value="ordered">Ordered</option>
+                  <option value="partially_received">Partially Received</option>
+                  <option value="received">Received</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+              </div>
             ) : undefined
           }
         />

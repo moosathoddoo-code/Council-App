@@ -30,10 +30,12 @@ import {
 import { ConfirmDialog } from '@/src/components/common/ConfirmDialog';
 import { CouncilEmblem } from '@/src/components/common/CouncilEmblem';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import type {
   AppNotification,
+  HistoryPaginationState,
   ItemWithCost,
   MasterLookup,
   StockMovement,
@@ -53,6 +55,7 @@ interface StockOutViewProps {
   approvedRequests?: StockRequest[];
   notifications?: AppNotification[];
   loading: boolean;
+  movementsWindow?: HistoryPaginationState;
   onViewItem: (itemId: string) => void;
 }
 
@@ -63,6 +66,7 @@ export function StockOutView({
   approvedRequests = [],
   notifications = [],
   loading,
+  movementsWindow,
   onViewItem,
 }: StockOutViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
@@ -710,6 +714,7 @@ export function StockOutView({
               Filter by date range or department, or reprint any stock issue voucher.
             </p>
           </div>
+          <HistoryWindowControls windowState={movementsWindow} />
         </div>
 
         <DataTableToolbar

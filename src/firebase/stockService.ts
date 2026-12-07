@@ -826,6 +826,7 @@ export async function executeStockOutTransaction(
         const ntfId = makeEntityId('ntf');
         tx.set(doc(db, 'notifications', ntfId), {
           id: ntfId,
+          recipientUid: '',
           title:
             alertKind === 'out_of_stock'
               ? `Out of Stock: ${item.name}`

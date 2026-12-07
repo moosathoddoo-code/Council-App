@@ -23,11 +23,13 @@ import { useAuth } from '@/src/context/AuthContext';
 import { useToast } from '@/src/context/ToastContext';
 import { exportRowsToFile, formatDate, toIsoDateLocal } from '@/src/utils/dateFormat';
 import { DataTableToolbar } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
 import { StatusPill, type StatusPillTone } from '@/src/components/common/StatusBadge';
 import type {
+  HistoryPaginationState,
   ItemWithCost,
   MasterLookup,
   StockCountLine,
@@ -42,6 +44,7 @@ interface StockCountAndTransferViewProps {
   stockCounts: StockCountRecord[];
   movements: StockMovement[];
   loading: boolean;
+  movementsWindow?: HistoryPaginationState;
   onViewItem: (itemId: string) => void;
 }
 
@@ -72,6 +75,7 @@ export function StockCountAndTransferView({
   stockCounts,
   movements,
   loading,
+  movementsWindow,
   onViewItem,
 }: StockCountAndTransferViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
@@ -657,7 +661,9 @@ export function StockCountAndTransferView({
                 <option value="approved">Approved &amp; Posted</option>
                 <option value="rejected">Rejected</option>
               </select>
-            ) : undefined
+            ) : (
+              <HistoryWindowControls windowState={movementsWindow} />
+            )
           }
         />
 

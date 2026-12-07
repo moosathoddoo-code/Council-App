@@ -154,7 +154,19 @@ export type TranslationKey =
   | 'stock.insufficientWarning'
   | 'stock.printReceipt'
   | 'stock.confirmReceiptTitle'
-  | 'stock.confirmIssueTitle';
+  | 'stock.confirmIssueTitle'
+  // Data Window & Sync Controls
+  | 'window.dataRange'
+  | 'window.last90d'
+  | 'window.last1y'
+  | 'window.allTime'
+  | 'window.loadMore'
+  | 'window.loadingMore'
+  | 'window.last12mLabel'
+  | 'window.allDatesLabel'
+  | 'window.showOlder'
+  | 'window.recentOnly'
+  | 'window.partialSyncError';
 
 export const TRANSLATIONS: Record<AppLanguage, Record<TranslationKey, string>> = {
   en: {
@@ -299,6 +311,18 @@ export const TRANSLATIONS: Record<AppLanguage, Record<TranslationKey, string>> =
     'stock.printReceipt': 'Print Transaction Receipt',
     'stock.confirmReceiptTitle': 'Confirm Stock Receipt Posting',
     'stock.confirmIssueTitle': 'Confirm Stock Issuance Voucher',
+
+    'window.dataRange': 'Data window',
+    'window.last90d': 'Last 90 days',
+    'window.last1y': 'Last 1 year',
+    'window.allTime': 'All time',
+    'window.loadMore': 'Load more',
+    'window.loadingMore': 'Loading older records...',
+    'window.last12mLabel': 'Showing last 12 months',
+    'window.allDatesLabel': 'Showing all dates',
+    'window.showOlder': 'Show older records',
+    'window.recentOnly': 'Last 12 months only',
+    'window.partialSyncError': 'Some data sections could not be loaded:',
   },
   dv: {
     'lang.english': 'English',
@@ -442,5 +466,17 @@ export const TRANSLATIONS: Record<AppLanguage, Record<TranslationKey, string>> =
     'stock.printReceipt': 'ޓްރާންސެކްޝަން ރަސީދު ޕްރިންޓްކުރޭ',
     'stock.confirmReceiptTitle': 'ސްޓޮކް ލިބުނުކަން ޔަޤީންކުރުން',
     'stock.confirmIssueTitle': 'ސްޓޮކް ދޫކުރުން ޔަޤީންކުރުން',
+
+    'window.dataRange': 'މުއްދަތު',
+    'window.last90d': 'ފާއިތުވި 90 ދުވަސް',
+    'window.last1y': 'ފާއިތުވި 1 އަހަރު',
+    'window.allTime': 'ހުރިހާ ދުވަހެއް',
+    'window.loadMore': 'އިތުރަށް ދައްކާ',
+    'window.loadingMore': 'ކުރީގެ ރެކޯޑުތައް ހޯދަނީ...',
+    'window.last12mLabel': 'ފެންނަނީ ފާއިތުވި 12 މަސް',
+    'window.allDatesLabel': 'ހުރިހާ ތާރީޚެއްގެ ރެކޯޑު',
+    'window.showOlder': 'ކުރީގެ ރެކޯޑުތައް ދައްކާ',
+    'window.recentOnly': 'ފާއިތުވި 12 މަސް އެކަނި',
+    'window.partialSyncError': 'ބައެއް ބައިތަކުގެ މަޢުލޫމާތު ލޯޑުނުކުރެވުނު:',
   },
 };

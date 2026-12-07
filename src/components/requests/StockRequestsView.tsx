@@ -44,6 +44,7 @@ import {
   toIsoDateLocal,
 } from '@/src/utils/dateFormat';
 import { DataTableToolbar, type TableColumnOption } from '@/src/components/common/DataTableToolbar';
+import { HistoryWindowControls } from '@/src/components/common/QueryWindowBar';
 import { PaginationBar } from '@/src/components/common/PaginationBar';
 import { RowActionMenu, type RowActionItem } from '@/src/components/common/RowActionMenu';
 import { SideDrawer } from '@/src/components/common/SideDrawer';
@@ -51,6 +52,7 @@ import { StatusPill, type StatusPillTone } from '@/src/components/common/StatusB
 import type {
   AppNotification,
   ItemWithCost,
+  OlderRecordsToggleState,
   StockRequest,
   StockRequestLine,
   StockRequestStatus,
@@ -69,6 +71,7 @@ interface StockRequestsViewProps {
   registeredUsers: UserDirectoryEntry[];
   notifications?: AppNotification[];
   loading: boolean;
+  requestsWindow?: OlderRecordsToggleState;
   onViewItem: (itemId: string) => void;
 }
 
@@ -128,6 +131,7 @@ export function StockRequestsView({
   registeredUsers,
   notifications = [],
   loading,
+  requestsWindow,
   onViewItem,
 }: StockRequestsViewProps) {
   const { userProfile, appConfig, hasPermission } = useAuth();
@@ -1218,6 +1222,7 @@ export function StockRequestsView({
               Review filled council request forms, approval history, and atomic issuance progress. Records cannot be deleted; use Cancel or Reject instead.
             </p>
           </div>
+          <HistoryWindowControls olderState={requestsWindow} />
         </div>
 
         <DataTableToolbar
